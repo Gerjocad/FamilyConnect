@@ -216,7 +216,9 @@ function EntryGroupCard({ title, icon, personId, state, owner, month, groups, fo
       </header>
       {groups.map((g) => {
         // einmalige Zahlungen nur in ihrem Monat
-        const items = state.entries.filter((e) => e.owner_id === owner && e.kind === g.kind && activeIn(e, month) && (e.interval !== 'once' || e.month === month));
+        const items = state.entries.filter((e) => e.owner_id === owner && e.kind === g.kind && activeIn(e, month)
+          && (e.interval !== 'once' || e.month === month) && (e.interval !== 'plan' || perMonth(e, month) > 0));
+        const plansLater = state.entries.filter((e) => e.owner_id === owner && e.kind === g.kind && e.interval === 'plan' && perMonth(e, month) === 0 && (e.schedule ?? []).some((p) => p.date.slice(0, 7) > month));
         const upcoming = state.entries.filter((e) => e.owner_id === owner && e.kind === g.kind && e.interval !== 'once' && e.valid_from && e.valid_from > month);
         const total = items.reduce((a, e) => a + perMonth(e, month), 0);
         const later = state.entries.filter((e) => e.owner_id === owner && e.kind === g.kind && e.interval === 'once' && e.month! > month && activeIn(e, e.month!));
@@ -236,6 +238,7 @@ function EntryGroupCard({ title, icon, personId, state, owner, month, groups, fo
                       {e.interval !== 'monthly' && e.interval !== 'once' && (
                         <small className="muted">{euro(e.amount)} {INTERVAL_LABELS[e.interval]}{e.due_month ? `, abgebucht im ${MONTH_NAMES[e.due_month - 1]}` : ''}</small>
                       )}
+                      {e.interval === 'plan' && <small className="muted">{planText(e, month)}</small>}
                       {e.valid_from === month && <small className="finance-new">neu ab {SHORT_MONTH(month)}</small>}
                       {e.valid_until && <small className="muted">bis {monthName(e.valid_until)}</small>}
                     </span>
@@ -245,6 +248,11 @@ function EntryGroupCard({ title, icon, personId, state, owner, month, groups, fo
                 </li>
               ))}
             </ul>
+            {plansLater.length > 0 && (
+              <p className="hint finance-later">
+                Raten später: {plansLater.map((e) => `${e.title} ab ${new Date(e.schedule!.find((p) => p.date.slice(0, 7) > month)!.date).toLocaleDateString('de-DE')}`).join(' · ')}
+              </p>
+            )}
             {upcoming.length > 0 && (
               <p className="hint finance-later">
                 Kommt noch: {upcoming.sort((a, b) => a.valid_from!.localeCompare(b.valid_from!)).map((e) => `${e.title} ab ${monthName(e.valid_from!)} (${euro(e.amount)} ${INTERVAL_LABELS[e.interval]})`).join(' · ')}
@@ -285,15 +293,20 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
   const [dueMonth, setDueMonth] = useState(entry?.due_month ?? Number(shownMonth.slice(5)));
   const [priv, setPriv] = useState(entry?.private ?? false);
   const [budget, setBudget] = useState(entry?.budget ?? false);
+  const [rates, setRates] = useState<{ date: string; amount: string }[]>(
+    entry?.schedule?.map((p) => ({ date: p.date, amount: (p.amount / 100).toFixed(2).replace('.', ',') })) ?? [{ date: `${shownMonth}-01`, amount: '' }],
+  );
   // neu: gilt ab; bestehend: Änderung gilt ab
   const [from, setFrom] = useState(entry ? shownMonth : shownMonth);
   const [until, setUntil] = useState(entry?.valid_until ?? '');
   const [ending, setEnding] = useState(false);
   const { busy, error, run } = useAsync();
-  const cents = parseEuro(amount);
+  const planRates = rates.map((x) => ({ date: x.date, amount: parseEuro(x.amount) }));
+  const planOk = planRates.length > 0 && planRates.every((x) => x.date && x.amount !== null && x.amount > 0);
+  const cents = interval === 'plan' ? (planOk ? planRates.reduce((a, x) => a + (x.amount ?? 0), 0) : null) : parseEuro(amount);
   const whose = owner === null ? 'gemeinsames Konto' : state.people.find((p) => p.id === owner)?.name.split(' ')[0];
   const suggestions = SUGGESTIONS[owner === null ? `shared_${kind}` : kind] ?? [];
-  const periodic = interval !== 'monthly' && interval !== 'once';
+  const periodic = interval === 'quarterly' || interval === 'halfyearly' || interval === 'yearly';
   // Änderung ab einem späteren Monat als dem Beginn → alter Betrag bleibt für die Monate davor
   const splits = Boolean(entry && interval !== 'once' && from > (entry.valid_from ?? '0000-00'));
 
@@ -308,8 +321,9 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
         private: priv,
         budget: owner === null && kind === 'expense' && interval === 'monthly' && budget,
         valid_until: until || null,
+        schedule: interval === 'plan' ? planRates.map((x) => ({ date: x.date, amount: x.amount! })) : null,
       };
-      if (!entry) data.valid_from = interval === 'once' ? null : from;
+      if (!entry) data.valid_from = interval === 'once' || interval === 'plan' ? null : from;
       else if (splits) data.from_month = from;
       await onSave(data);
       onClose();
@@ -335,10 +349,12 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
           </div>
         )}
         <div className="row">
-          <label>
-            {budget ? 'Budget im Monat in €' : 'Betrag in €'}
-            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0,00" required />
-          </label>
+          {interval !== 'plan' && (
+            <label>
+              {budget ? 'Budget im Monat in €' : 'Betrag in €'}
+              <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0,00" required />
+            </label>
+          )}
           <label>
             Wie oft
             <select value={interval} onChange={(e) => setFrequency(e.target.value as FinanceInterval)}>
@@ -346,7 +362,8 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
             </select>
           </label>
         </div>
-        {amount && cents === null && <p className="error">Bitte einen Betrag wie 12,50 eingeben</p>}
+        {interval !== 'plan' && amount && cents === null && <p className="error">Bitte einen Betrag wie 12,50 eingeben</p>}
+        {interval === 'plan' && <RatesEditor rates={rates} onChange={setRates} />}
         {interval === 'once' && (
           <label>
             In welchem Monat?
@@ -375,7 +392,7 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
           </label>
         )}
 
-        {interval !== 'once' && (
+        {interval !== 'once' && interval !== 'plan' && (
           <div className="row">
             <label>
               {entry ? 'Änderung gilt ab' : 'Gilt ab'}
@@ -392,7 +409,7 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
         {error && <p className="error">{error}</p>}
         <div className="form-actions">
           {onDelete && entry && !ending && (
-            entry.interval === 'once' || !entry.valid_from || entry.valid_from >= shownMonth
+            entry.interval === 'once' || entry.interval === 'plan' || !entry.valid_from || entry.valid_from >= shownMonth
               ? <button type="button" className="button danger" disabled={busy} onClick={() => confirm('Eintrag löschen?') && void run(async () => { await onDelete(); onClose(); })}>Löschen</button>
               : <button type="button" className="button danger" disabled={busy} onClick={() => setEnding(true)}>Beenden …</button>
           )}
@@ -437,6 +454,85 @@ function BudgetPurchases({ entry, state }: { entry: FinanceEntry; state: Finance
         </ul>
       )}
     </details>
+  );
+}
+
+const fmtDate = (d: string) => new Date(d).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+/** „Rate 2 von 3 am 17.01. · danach noch 23,00 €“ */
+function planText(e: FinanceEntry, month: string) {
+  const list = e.schedule ?? [];
+  const idx = list.findIndex((p) => p.date.startsWith(month));
+  const after = list.filter((p) => p.date.slice(0, 7) > month).reduce((a, p) => a + p.amount, 0);
+  const these = list.filter((p) => p.date.startsWith(month)).map((p) => fmtDate(p.date)).join(', ');
+  return `Rate ${idx + 1} von ${list.length} am ${these}${after ? ` · danach noch ${euro(after)}` : ' · letzte Rate'}`;
+}
+function planDates(e: FinanceEntry, month: string) {
+  return (e.schedule ?? []).filter((p) => p.date.startsWith(month)).map((p) => fmtDate(p.date)).join(', ');
+}
+
+/** Raten eingeben: Datum + Betrag je Zeile, oder einen Gesamtbetrag gleichmäßig aufteilen */
+function RatesEditor({ rates, onChange }: { rates: { date: string; amount: string }[]; onChange(r: { date: string; amount: string }[]): void }) {
+  const [total, setTotal] = useState('');
+  const [count, setCount] = useState('3');
+  const [first, setFirst] = useState(rates[0]?.date ?? new Date().toISOString().slice(0, 10));
+  const set = (i: number, patch: Partial<{ date: string; amount: string }>) => onChange(rates.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const next = (date: string) => {
+    const d = new Date(date);
+    const n = new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), 28));
+    // Tag behalten, wenn es ihn im nächsten Monat gibt
+    const keep = new Date(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    const use = keep.getMonth() === (d.getMonth() + 1) % 12 ? keep : n;
+    return `${use.getFullYear()}-${String(use.getMonth() + 1).padStart(2, '0')}-${String(use.getDate()).padStart(2, '0')}`;
+  };
+  const split = () => {
+    const cents = parseEuro(total);
+    const n = Math.max(1, Math.min(60, Number(count) || 1));
+    if (!cents || !first) return;
+    const part = Math.floor(cents / n);
+    const out: { date: string; amount: string }[] = [];
+    let date = first;
+    for (let i = 0; i < n; i++) {
+      const value = i === n - 1 ? cents - part * (n - 1) : part;
+      out.push({ date, amount: (value / 100).toFixed(2).replace('.', ',') });
+      date = next(date);
+    }
+    onChange(out);
+  };
+  const sum = rates.reduce((a, x) => a + (parseEuro(x.amount) ?? 0), 0);
+  return (
+    <fieldset className="plain-fieldset rates">
+      <legend>Raten</legend>
+      <table className="plain-table rates-table">
+        <thead><tr><th>#</th><th>Datum</th><th>Betrag in €</th><th /></tr></thead>
+        <tbody>
+          {rates.map((x, i) => (
+            <tr key={i}>
+              <td>{i + 1}</td>
+              <td><input type="date" value={x.date} onChange={(e) => set(i, { date: e.target.value })} required aria-label={`Datum Rate ${i + 1}`} /></td>
+              <td><input value={x.amount} onChange={(e) => set(i, { amount: e.target.value })} inputMode="decimal" placeholder="0,00" required aria-label={`Betrag Rate ${i + 1}`} /></td>
+              <td>{rates.length > 1 && <button type="button" className="icon-button" aria-label={`Rate ${i + 1} entfernen`} onClick={() => onChange(rates.filter((_, j) => j !== i))}><Icon name="trash" size={16} /></button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="row align-center">
+        <button type="button" className="link-button" onClick={() => onChange([...rates, { date: next(rates.at(-1)?.date || first), amount: rates.at(-1)?.amount ?? '' }])}>
+          <Icon name="plus" size={14} /> Rate hinzufügen
+        </button>
+        <span className="spacer" />
+        <span>Zusammen <b>{euro(sum)}</b> in {rates.length} {rates.length === 1 ? 'Rate' : 'Raten'}</span>
+      </div>
+      <details className="rates-split">
+        <summary>Gesamtbetrag gleichmäßig aufteilen</summary>
+        <div className="row align-end">
+          <label>Gesamt €<input value={total} onChange={(e) => setTotal(e.target.value)} inputMode="decimal" placeholder="115,00" /></label>
+          <label>Raten<input type="number" min={1} max={60} value={count} onChange={(e) => setCount(e.target.value)} /></label>
+          <label>Erste Rate am<input type="date" value={first} onChange={(e) => setFirst(e.target.value)} /></label>
+          <button type="button" className="button small" onClick={split}>Aufteilen</button>
+        </div>
+        <small className="hint">Monatlich am selben Tag; ein Rest-Cent kommt in die letzte Rate. Danach lässt sich jede Rate einzeln ändern.</small>
+      </details>
+    </fieldset>
   );
 }
 
@@ -552,7 +648,7 @@ function DueCard({ state, month }: { state: FinanceState; month: string }) {
   if (!big.length) return null;
   const months = Array.from({ length: 12 }, (_, i) => shiftMonth(month, i));
   const rows = months.map((m) => ({ month: m, items: big.filter((e) => dueIn(e, m)) })).filter((r) => r.items.length);
-  const missing = big.filter((e) => e.interval !== 'once' && !e.due_month);
+  const missing = big.filter((e) => e.interval !== 'once' && e.interval !== 'plan' && !e.due_month);
   const whose = (e: FinanceEntry) => (e.owner_id === null ? '🏦' : member(e.owner_id)?.name.split(' ')[0]);
   return (
     <section className="card due-card">
@@ -563,7 +659,12 @@ function DueCard({ state, month }: { state: FinanceState; month: string }) {
           <li key={r.month} className={r.month === month ? 'now' : ''}>
             <span className="due-month">{r.month === month ? `Jetzt im ${SHORT_MONTH(r.month)}` : monthName(r.month)}</span>
             <span className="due-items">
-              {r.items.map((e) => <span key={e.id}>{e.title} <small className="muted">{whose(e)}</small> <b>{euro(e.amount)}</b></span>)}
+              {r.items.map((e) => (
+                <span key={e.id}>
+                  {e.title}{e.interval === 'plan' && <small className="muted"> Rate {planDates(e, r.month)}</small>} <small className="muted">{whose(e)}</small>{' '}
+                  <b>{euro(e.interval === 'plan' ? perMonth(e, r.month) : e.amount)}</b>
+                </span>
+              ))}
             </span>
           </li>
         ))}

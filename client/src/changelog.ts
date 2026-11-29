@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.87',
+    date: '2026-11-29',
+    title: 'Finanzen: Zahlung in Raten',
+    changes: [
+      'Neue Zahlungsart „in Raten“: jede Rate mit Datum und Betrag (z. B. Klarna 17.12. 46 €, 17.01. 46 €, 17.02. 23 €) – jede Rate zählt in ihrem Monat',
+      'Gesamtbetrag lässt sich automatisch gleichmäßig auf Monate verteilen; „Rate 2 von 3 · danach noch 23 €“ und Raten in „Größere Abbuchungen“',
+    ],
+  },
+  {
     version: '1.86',
     date: '2026-11-29',
     title: 'Einkauf am Wanddisplay eintragen',

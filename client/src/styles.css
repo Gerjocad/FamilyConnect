@@ -1486,3 +1486,7 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .budget-purchases summary { cursor: pointer; color: var(--muted); }
 .budget-purchases ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .budget-purchases li { display: flex; gap: 8px; align-items: center; }
+.rates-table input { width: 100%; min-width: 0; }
+.rates-table td:first-child { width: 28px; color: var(--muted); }
+.rates-table td:last-child { width: 36px; }
+.rates-split summary { cursor: pointer; color: var(--muted); margin: 6px 0; }

@@ -5,7 +5,7 @@ import { onLiveChange } from './live';
 import { useFamily } from './session';
 
 export type FinanceKind = 'income' | 'expense' | 'adjustment';
-export type FinanceInterval = 'monthly' | 'quarterly' | 'halfyearly' | 'yearly' | 'once';
+export type FinanceInterval = 'monthly' | 'quarterly' | 'halfyearly' | 'yearly' | 'once' | 'plan';
 export type FinanceMode = 'income' | 'remaining' | 'custom' | 'equal_left';
 
 export interface FinanceEntry {
@@ -30,7 +30,10 @@ export interface FinanceEntry {
   due_month: number | null;
   /** Haushaltsgeld: echte Einkäufe werden darauf gebucht, der Rest kommt aufs Sparkonto */
   budget: boolean;
+  /** Raten (interval 'plan'): jede Rate zählt in ihrem Monat */
+  schedule: Installment[] | null;
 }
+export interface Installment { date: string; amount: number }
 
 export interface FinanceSpending { id: number; entry_id: number; date: string; amount: number; note: string; created_by: number | null }
 export interface FinanceCheck { key: string; amount: number; done_by: number | null; done_at: string }
@@ -56,20 +59,23 @@ export interface FinanceState {
   checks: FinanceCheck[];
 }
 
-export const INTERVAL_LABELS: Record<FinanceInterval, string> = { monthly: 'monatlich', quarterly: 'vierteljährlich', halfyearly: 'halbjährlich', yearly: 'jährlich', once: 'einmalig' };
-const MONTHS: Record<Exclude<FinanceInterval, 'once'>, number> = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12 };
+export const INTERVAL_LABELS: Record<FinanceInterval, string> = { monthly: 'monatlich', quarterly: 'vierteljährlich', halfyearly: 'halbjährlich', yearly: 'jährlich', once: 'einmalig', plan: 'in Raten' };
+const MONTHS: Record<Exclude<FinanceInterval, 'once' | 'plan'>, number> = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12 };
 export const MONTH_NAMES = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
-type Timed = Pick<FinanceEntry, 'amount' | 'interval' | 'month'> & Partial<Pick<FinanceEntry, 'valid_from' | 'valid_until' | 'due_month'>>;
+type Timed = Pick<FinanceEntry, 'amount' | 'interval' | 'month'> & Partial<Pick<FinanceEntry, 'valid_from' | 'valid_until' | 'due_month' | 'schedule'>>;
 /** Gilt der Eintrag im Monat `month`? */
 export const activeIn = (e: Timed, month: string) => (!e.valid_from || e.valid_from <= month) && (!e.valid_until || month <= e.valid_until);
 /** Betrag im Monat `month` (JJJJ-MM): einmalige Zahlungen voll in ihrem Monat, sonst umgerechnet */
 export const perMonth = (e: Timed, month: string) =>
-  !activeIn(e, month) ? 0 : e.interval === 'once' ? (e.month === month ? e.amount : 0) : Math.round(e.amount / MONTHS[e.interval]);
+  !activeIn(e, month) ? 0
+    : e.interval === 'plan' ? (e.schedule ?? []).filter((p) => p.date.startsWith(month)).reduce((a, p) => a + p.amount, 0)
+    : e.interval === 'once' ? (e.month === month ? e.amount : 0) : Math.round(e.amount / MONTHS[e.interval]);
 /** Wird die Zahlung in diesem Monat wirklich abgebucht? */
 export function dueIn(e: Timed, month: string) {
   if (!activeIn(e, month)) return false;
   if (e.interval === 'once') return e.month === month;
+  if (e.interval === 'plan') return (e.schedule ?? []).some((p) => p.date.startsWith(month));
   if (e.interval === 'monthly') return true;
   if (!e.due_month) return false;
   const step = MONTHS[e.interval];

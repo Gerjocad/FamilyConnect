@@ -189,3 +189,22 @@ describe('Finanzen: Einkauf am Wanddisplay', () => {
     assert.deepEqual(wallData.budget, [{ id: food.id, title: 'Lebensmittel', amount: 60000, spent: 2340 }]);
   });
 });
+
+describe('Finanzen: Raten', () => {
+  test('jede Rate zählt in ihrem Monat', async () => {
+    const tok = (await api('/auth/register', { method: 'POST', body: { name: 'Rate', email: 'rate@geld4.test', password: 'geheim123' } })).data.token;
+    const { data: fam } = await api('/families', { token: tok, method: 'POST', body: { name: 'F' } });
+    const f = `/families/${fam.id}/finance`;
+    const me = (await api('/me', { token: tok })).data.id;
+    const bad = await api(`${f}/entries`, { token: tok, method: 'POST', body: { owner_id: me, kind: 'expense', title: 'Klarna', interval: 'plan', schedule: [{ date: '2026-13-01', amount: 100 }] } });
+    assert.equal(bad.status, 400);
+    const { data: klarna } = await api(`${f}/entries`, { token: tok, method: 'POST', body: {
+      owner_id: me, kind: 'expense', title: 'Klarna', interval: 'plan',
+      schedule: [{ date: '2027-01-17', amount: 4600 }, { date: '2026-12-17', amount: 4600 }, { date: '2027-02-17', amount: 2300 }],
+    } });
+    assert.equal(klarna.amount, 11500);
+    assert.deepEqual(klarna.schedule.map((p) => p.date), ['2026-12-17', '2027-01-17', '2027-02-17'], 'sortiert');
+    const exp = async (m) => (await api(`${f}?month=${m}`, { token: tok })).data.summary.people[0].expenses;
+    assert.deepEqual([await exp('2026-11'), await exp('2026-12'), await exp('2027-01'), await exp('2027-02'), await exp('2027-03')], [0, 4600, 4600, 2300, 0]);
+  });
+});

@@ -15,7 +15,17 @@ import { Router } from 'express';
 import { isManager } from './permissions.js';
 
 export const KINDS = ['income', 'expense', 'adjustment'];
-export const INTERVALS = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12, once: null };
+export const INTERVALS = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12, once: null, plan: null };
+const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/** Raten (interval 'plan'): [{ date: JJJJ-MM-TT, amount }] */
+export const scheduleOf = (e) => {
+  if (Array.isArray(e.schedule)) return e.schedule;
+  try {
+    return JSON.parse(e.schedule || '[]');
+  } catch {
+    return [];
+  }
+};
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const MODES = ['income', 'remaining', 'custom', 'equal_left'];
 const MAX_AMOUNT = 100_000_000; // 1 Mio. € in Cent
@@ -26,6 +36,7 @@ export const activeIn = (e, month) => (!e.valid_from || e.valid_from <= month) &
 /** Betrag dieses Eintrags im Monat `month` (JJJJ-MM): einmalig voll in seinem Monat, sonst auf den Monat umgerechnet */
 export const monthly = (e, month) => {
   if (!activeIn(e, month)) return 0;
+  if (e.interval === 'plan') return scheduleOf(e).filter((p) => p.date.startsWith(month)).reduce((a, p) => a + p.amount, 0);
   return e.interval === 'once' ? (e.month === month ? e.amount : 0) : Math.round(e.amount / INTERVALS[e.interval]);
 };
 
@@ -33,6 +44,7 @@ export const monthly = (e, month) => {
 export const dueIn = (e, month) => {
   if (!activeIn(e, month)) return false;
   if (e.interval === 'once') return e.month === month;
+  if (e.interval === 'plan') return scheduleOf(e).some((p) => p.date.startsWith(month));
   if (e.interval === 'monthly') return true;
   if (!e.due_month) return false;
   const m = Number(month.slice(5));
@@ -117,8 +129,8 @@ export function financeRouter(db, { auth, member, publish }) {
   const router = Router();
   const base = '/api/families/:familyId/finance';
   const managers = (req, res, next) => (isManager(req.role) ? next() : res.status(403).json({ error: 'Finanzen sehen nur Eltern und Admins' }));
-  const serialize = (e) => ({ ...e, private: Boolean(e.private), budget: Boolean(e.budget) });
-  const COLS = ['owner_id', 'kind', 'title', 'amount', 'interval', 'month', 'category', 'private', 'valid_from', 'valid_until', 'due_month', 'budget'];
+  const serialize = (e) => ({ ...e, private: Boolean(e.private), budget: Boolean(e.budget), schedule: e.schedule ? scheduleOf(e) : null });
+  const COLS = ['owner_id', 'kind', 'title', 'amount', 'interval', 'month', 'category', 'private', 'valid_from', 'valid_until', 'due_month', 'budget', 'schedule'];
   const insertEntry = (familyId, row, by) => db.prepare(
     `INSERT INTO finance_entries (family_id, ${COLS.join(', ')}, created_by) VALUES (?, ${COLS.map(() => '?').join(', ')}, ?)`
   ).run(familyId, ...COLS.map((c) => row[c]), by).lastInsertRowid;
@@ -133,8 +145,21 @@ export function financeRouter(db, { auth, member, publish }) {
     if (b.kind === 'adjustment' && owner === null) return { error: 'Zu- und Abschläge gehören zu einer Person' };
     const title = typeof b.title === 'string' ? b.title.trim().slice(0, 100) : '';
     if (!title) return { error: 'Bitte eine Bezeichnung eingeben' };
+    // Raten: Gesamtbetrag = Summe der Raten
+    let schedule = null;
+    if (b.interval === 'plan') {
+      const list = scheduleOf(b);
+      if (!list.length || list.length > 120) return { error: 'Bitte mindestens eine Rate eintragen' };
+      for (const p of list) {
+        if (typeof p?.date !== 'string' || !DATE_RE.test(p.date)) return { error: 'Ungültiges Datum bei einer Rate' };
+        if (!Number.isInteger(p.amount) || p.amount <= 0 || p.amount > MAX_AMOUNT) return { error: 'Ungültiger Betrag bei einer Rate' };
+      }
+      schedule = JSON.stringify(list.map((p) => ({ date: p.date, amount: p.amount })).sort((x, y) => x.date.localeCompare(y.date)));
+      b.amount = list.reduce((a, p) => a + p.amount, 0);
+    }
     const amount = Number(b.amount);
     if (!Number.isInteger(amount) || Math.abs(amount) > MAX_AMOUNT) return { error: 'Ungültiger Betrag' };
+    if (b.interval === 'plan' && b.kind === 'adjustment') return { error: 'Raten gibt es nur bei Einnahmen und Ausgaben' };
     if (amount < 0 && b.kind !== 'adjustment') return { error: 'Der Betrag muss positiv sein' };
     if (!(b.interval in INTERVALS)) return { error: 'Ungültiger Zeitraum' };
     const month = b.interval === 'once' ? b.month : null;
@@ -154,8 +179,9 @@ export function financeRouter(db, { auth, member, publish }) {
     }
     // Haushaltsgeld (Budget mit echten Einkäufen) nur bei monatlichen Ausgaben des gemeinsamen Kontos
     const budget = Boolean(b.budget) && b.kind === 'expense' && owner === null && b.interval === 'monthly';
+    const plan = b.interval === 'plan';
     return { row: { owner_id: owner, kind: b.kind, title, amount, interval: b.interval, month, category, private: priv ? 1 : 0,
-      valid_from: validFrom, valid_until: validUntil, due_month: due, budget: budget ? 1 : 0 } };
+      valid_from: plan ? null : validFrom, valid_until: plan ? null : validUntil, due_month: due, budget: budget ? 1 : 0, schedule } };
   };
 
   const find = (req) => {
@@ -193,7 +219,7 @@ export function financeRouter(db, { auth, member, publish }) {
     const from = req.body?.from_month;
     if (from !== undefined && from !== null && !MONTH_RE.test(String(from))) return res.status(400).json({ error: 'Ungültiger Monat' });
     // „Ab Monat X ändern“: alter Eintrag endet im Vormonat, ab X gilt ein neuer (frühere Monate bleiben richtig)
-    const split = from && existing.interval !== 'once' && from > (existing.valid_from ?? '0000-00') && (!existing.valid_until || from <= existing.valid_until);
+    const split = from && existing.interval !== 'once' && existing.interval !== 'plan' && from > (existing.valid_from ?? '0000-00') && (!existing.valid_until || from <= existing.valid_until);
     const body = { ...req.body };
     delete body.from_month;
     const { row, error } = parse({ ...req, body: split ? { ...body, valid_from: from } : body }, { ...existing, private: Boolean(existing.private), budget: Boolean(existing.budget) });
