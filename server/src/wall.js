@@ -8,6 +8,7 @@ import { violations } from './climate.js';
 import { localKey, localStamp, occurrences } from './occurrences.js';
 import { RESOURCES } from './resources.js';
 import { wallHiddenFeedIds } from './calendarFeeds.js';
+import { activeIn } from './finance.js';
 import { TuyaError } from './tuya.js';
 
 const EVENTS = RESOURCES.find((r) => r.path === 'events');
@@ -275,6 +276,16 @@ export function wallRouter(db, { auth, member, hub, weather, tuya, holidays, for
       }));
     }
 
+    // Haushaltsgeld: wie viel ist diesen Monat noch übrig (Finanzen → Budget)
+    const month = localKey(now).slice(0, 7);
+    const budget = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND budget = 1').all(familyId)
+      .filter((e) => activeIn(e, month))
+      .map((e) => ({
+        title: e.title,
+        amount: e.amount,
+        spent: db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM finance_spending WHERE entry_id = ? AND substr(date, 1, 7) = ?").get(e.id, month).s,
+      }));
+
     // Pinnwand: die letzten Beiträge
     const posts = db.prepare('SELECT text, created_by, created_at FROM posts WHERE family_id = ? ORDER BY id DESC LIMIT 3').all(familyId);
 
@@ -285,6 +296,7 @@ export function wallRouter(db, { auth, member, hub, weather, tuya, holidays, for
       days,
       weather: forecast,
       climate,
+      budget,
       posts,
       match,
       display: { id: req.display.id, sleep_after: req.display.sleep_after, sensor: sensorOf(req.display.id) },

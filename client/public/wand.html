@@ -40,6 +40,15 @@
   .people .cnt { font-size: 12px; color: var(--muted); }
   .people .cnt b { color: var(--text); font-size: 15px; }
   .climate { padding-top: 10px; border-top: 1px solid var(--line); }
+  .budget { padding: 10px 0; border-top: 1px solid var(--line); }
+  .budget h2 { margin-bottom: 2px; }
+  .b-rest { font-size: 30px; font-weight: 800; color: var(--green); line-height: 1.1; }
+  .b-rest.bad { color: var(--warn); }
+  .b-sub { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .b-bar { height: 8px; border-radius: 8px; background: rgba(255,255,255,0.1); overflow: hidden; }
+  .b-bar i { display: block; height: 100%; background: var(--green); border-radius: 8px; }
+  .b-bar i.tight { background: #f5c542; }
+  .b-bar i.over { background: var(--warn); }
   .climate div { display: flex; justify-content: space-between; margin-top: 3px; font-size: 14px; }
   .climate .bad { color: var(--warn); font-weight: 700; }
 
@@ -185,6 +194,12 @@
   function pad(n) { return n < 10 ? '0' + n : String(n); }
   function hm(stamp) { return stamp.slice(11, 16); }
   function num(n) { return String(n).replace('.', ','); }
+  // Cent → „325,80 €“ (ohne Intl, läuft auch auf Fire OS 5)
+  function euro(cents) {
+    var e = Math.floor(cents / 100), c = cents % 100;
+    var s = String(e).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return s + ',' + (c < 10 ? '0' : '') + c + ' €';
+  }
 
   function weatherIcon(c) {
     if (c === null || c === undefined) return '🌡️';
@@ -359,6 +374,16 @@
         '<span class="cnt">' + (n ? '<b>' + n + '</b> heute' : 'frei') + '</span></li>';
     }
     html += '</ul>';
+    // Haushaltsgeld (Finanzen): Rest diesen Monat
+    for (var b = 0; data.budget && b < data.budget.length; b++) {
+      var bg = data.budget[b];
+      var rest = bg.amount - bg.spent;
+      var pct = Math.max(0, Math.min(100, Math.round(bg.spent * 100 / Math.max(1, bg.amount))));
+      html += '<div class="budget"><h2>🛒 ' + esc(bg.title) + '</h2>' +
+        '<div class="b-rest' + (rest < 0 ? ' bad' : '') + '">' + (rest < 0 ? '− ' : '') + euro(Math.abs(rest)) + '</div>' +
+        '<div class="b-sub">' + (rest < 0 ? 'drüber' : 'noch übrig') + ' von ' + euro(bg.amount) + '</div>' +
+        '<div class="b-bar"><i class="' + (rest < 0 ? 'over' : pct > 85 ? 'tight' : '') + '" style="width:' + pct + '%"></i></div></div>';
+    }
     if (data.climate.length) {
       html += '<div class="climate"><h2>Raumklima</h2>';
       for (var c = 0; c < data.climate.length; c++) {

@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.85',
+    date: '2026-11-29',
+    title: 'Haushaltsgeld auf dem Wanddisplay',
+    changes: [
+      'Das Wanddisplay zeigt links, wie viel Haushaltsgeld diesen Monat noch übrig ist – mit Balken, aktualisiert sich sofort nach jedem Einkauf',
+    ],
+  },
+  {
     version: '1.84',
     date: '2026-11-29',
     title: 'Haushaltsgeld auf der Übersicht, Finanzen am PC',
