@@ -5,17 +5,45 @@
 // Zu- oder Abschläge je Person. Beträge sind ganze Cent; vierteljährlich/jährlich wird auf den Monat umgerechnet,
 // einmalige Zahlungen (z. B. Urlaub, Klassenfahrt) zählen voll in ihrem Monat – berechnet wird immer für einen Monat.
 // Private Ausgaben sieht nur, wem sie gehören (in der Berechnung „nach Rest“ zählen sie trotzdem mit).
+//
+// Gültigkeit: jeder Eintrag gilt ab `valid_from` bis `valid_until` (JJJJ-MM, leer = unbegrenzt). „Ab März ändern“
+// schließt den alten Eintrag im Februar ab und legt einen neuen ab März an – frühere Monate bleiben richtig.
+// Vierteljährliche/halbjährliche/jährliche Zahlungen haben einen Abbuchungsmonat (`due_month` 1–12).
+// Haushaltsgeld: gemeinsame Ausgaben mit `budget` – darauf werden die echten Einkäufe gebucht (finance_spending);
+// was am Monatsende übrig ist, kommt aufs Sparkonto. Abhaken (Überweisung, Sparkonto) in finance_checks.
 import { Router } from 'express';
 import { isManager } from './permissions.js';
 
 export const KINDS = ['income', 'expense', 'adjustment'];
-export const INTERVALS = { monthly: 1, quarterly: 3, yearly: 12, once: null };
+export const INTERVALS = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12, once: null };
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-export const MODES = ['income', 'remaining', 'custom'];
+export const MODES = ['income', 'remaining', 'custom', 'equal_left'];
 const MAX_AMOUNT = 100_000_000; // 1 Mio. € in Cent
 
-/** Betrag dieses Eintrags im Monat `month` (JJJJ-MM) */
-export const monthly = (e, month) => (e.interval === 'once' ? (e.month === month ? e.amount : 0) : Math.round(e.amount / INTERVALS[e.interval]));
+/** Gilt der Eintrag im Monat `month`? */
+export const activeIn = (e, month) => (!e.valid_from || e.valid_from <= month) && (!e.valid_until || month <= e.valid_until);
+
+/** Betrag dieses Eintrags im Monat `month` (JJJJ-MM): einmalig voll in seinem Monat, sonst auf den Monat umgerechnet */
+export const monthly = (e, month) => {
+  if (!activeIn(e, month)) return 0;
+  return e.interval === 'once' ? (e.month === month ? e.amount : 0) : Math.round(e.amount / INTERVALS[e.interval]);
+};
+
+/** Wird die Zahlung in diesem Monat wirklich abgebucht? (vierteljährlich usw. nach Abbuchungsmonat) */
+export const dueIn = (e, month) => {
+  if (!activeIn(e, month)) return false;
+  if (e.interval === 'once') return e.month === month;
+  if (e.interval === 'monthly') return true;
+  if (!e.due_month) return false;
+  const m = Number(month.slice(5));
+  const step = INTERVALS[e.interval];
+  return (((m - e.due_month) % step) + step) % step === 0;
+};
+
+export const shiftMonth = (month, by) => {
+  const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + by, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
 
 const currentMonth = () => {
   const d = new Date();
@@ -54,9 +82,26 @@ export function calculate(entries, people, settings, month = currentMonth()) {
     if (settings.mode === 'remaining') return Math.max(0, r.income - r.expenses);
     return Math.max(0, r.income);
   };
-  const total = rows.reduce((a, r) => a + basis(r), 0);
-  // Ohne Grundlage (noch nichts eingetragen) zu gleichen Teilen
-  const shareOf = (r) => (total > 0 ? basis(r) / total : 1 / rows.length);
+  let shareOf;
+  if (settings.mode === 'equal_left') {
+    // Jeder behält nach eigenen Ausgaben und Überweisung gleich viel übrig. Wer schon darunter liegt, zahlt nichts.
+    const rest = (r) => r.income - r.expenses - r.adjustments;
+    let active = rows.slice();
+    let level = 0;
+    for (let round = 0; round < rows.length; round++) {
+      level = (active.reduce((a, r) => a + rest(r), 0) - needed) / Math.max(1, active.length);
+      const next = active.filter((r) => rest(r) - level > 0);
+      if (next.length === active.length || next.length === 0) break;
+      active = next;
+    }
+    const parts = new Map(rows.map((r) => [r.user_id, active.includes(r) ? Math.max(0, rest(r) - level) : 0]));
+    const totalParts = [...parts.values()].reduce((a, v) => a + v, 0);
+    shareOf = (r) => (totalParts > 0 ? parts.get(r.user_id) / totalParts : 1 / rows.length);
+  } else {
+    const total = rows.reduce((a, r) => a + basis(r), 0);
+    // Ohne Grundlage (noch nichts eingetragen) zu gleichen Teilen
+    shareOf = (r) => (total > 0 ? basis(r) / total : 1 / rows.length);
+  }
   let assigned = 0;
   const result = rows.map((r, i) => {
     // Rundungsrest bekommt die letzte Person, damit die Summe genau stimmt
@@ -72,7 +117,11 @@ export function financeRouter(db, { auth, member, publish }) {
   const router = Router();
   const base = '/api/families/:familyId/finance';
   const managers = (req, res, next) => (isManager(req.role) ? next() : res.status(403).json({ error: 'Finanzen sehen nur Eltern und Admins' }));
-  const serialize = (e) => ({ ...e, private: Boolean(e.private) });
+  const serialize = (e) => ({ ...e, private: Boolean(e.private), budget: Boolean(e.budget) });
+  const COLS = ['owner_id', 'kind', 'title', 'amount', 'interval', 'month', 'category', 'private', 'valid_from', 'valid_until', 'due_month', 'budget'];
+  const insertEntry = (familyId, row, by) => db.prepare(
+    `INSERT INTO finance_entries (family_id, ${COLS.join(', ')}, created_by) VALUES (?, ${COLS.map(() => '?').join(', ')}, ?)`
+  ).run(familyId, ...COLS.map((c) => row[c]), by).lastInsertRowid;
   const visible = (req) => (e) => !e.private || e.owner_id === req.user.id;
 
   const parse = (req, existing) => {
@@ -93,7 +142,20 @@ export function financeRouter(db, { auth, member, publish }) {
     // Privat geht nur bei eigenen Ausgaben (Einkommen braucht die Berechnung sichtbar)
     const priv = Boolean(b.private) && b.kind === 'expense' && owner !== null && owner === req.user.id;
     const category = typeof b.category === 'string' ? b.category.trim().slice(0, 50) : '';
-    return { row: { owner_id: owner, kind: b.kind, title, amount, interval: b.interval, month, category, private: priv ? 1 : 0 } };
+    const validFrom = b.valid_from || null;
+    const validUntil = b.valid_until || null;
+    if (validFrom !== null && !MONTH_RE.test(String(validFrom))) return { error: 'Ungültiger Monat bei „gilt ab“' };
+    if (validUntil !== null && !MONTH_RE.test(String(validUntil))) return { error: 'Ungültiger Monat bei „endet“' };
+    if (validFrom && validUntil && validUntil < validFrom) return { error: '„Endet“ liegt vor „gilt ab“' };
+    let due = null;
+    if (['quarterly', 'halfyearly', 'yearly'].includes(b.interval) && b.due_month != null && b.due_month !== '') {
+      due = Number(b.due_month);
+      if (!Number.isInteger(due) || due < 1 || due > 12) return { error: 'Ungültiger Abbuchungsmonat' };
+    }
+    // Haushaltsgeld (Budget mit echten Einkäufen) nur bei monatlichen Ausgaben des gemeinsamen Kontos
+    const budget = Boolean(b.budget) && b.kind === 'expense' && owner === null && b.interval === 'monthly';
+    return { row: { owner_id: owner, kind: b.kind, title, amount, interval: b.interval, month, category, private: priv ? 1 : 0,
+      valid_from: validFrom, valid_until: validUntil, due_month: due, budget: budget ? 1 : 0 } };
   };
 
   const find = (req) => {
@@ -106,15 +168,21 @@ export function financeRouter(db, { auth, member, publish }) {
     const all = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? ORDER BY kind, amount DESC, id').all(req.familyId);
     const settings = settingsOf(db, req.familyId);
     const month = MONTH_RE.test(String(req.query.month)) ? String(req.query.month) : currentMonth();
-    res.json({ people, settings, entries: all.filter(visible(req)).map(serialize), summary: calculate(all, people, settings, month) });
+    const prev = calculate(all, people, settings, shiftMonth(month, -1));
+    const spending = db.prepare("SELECT * FROM finance_spending WHERE family_id = ? AND substr(date, 1, 7) = ? ORDER BY date DESC, id DESC").all(req.familyId, month);
+    const checks = db.prepare('SELECT key, amount, done_by, done_at FROM finance_checks WHERE family_id = ? AND month = ?').all(req.familyId, month);
+    res.json({
+      people, settings, entries: all.filter(visible(req)).map(serialize),
+      summary: calculate(all, people, settings, month),
+      previous: { month: prev.month, transfers: Object.fromEntries(prev.people.map((p) => [p.user_id, p.transfer])) },
+      spending, checks,
+    });
   });
 
   router.post(`${base}/entries`, auth, member, managers, (req, res) => {
     const { row, error } = parse(req, {});
     if (error) return res.status(400).json({ error });
-    const { lastInsertRowid } = db.prepare(
-      'INSERT INTO finance_entries (family_id, owner_id, kind, title, amount, interval, month, category, private, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(req.familyId, row.owner_id, row.kind, row.title, row.amount, row.interval, row.month, row.category, row.private, req.user.id);
+    const lastInsertRowid = insertEntry(req.familyId, row, req.user.id);
     publish(req.familyId, 'finance');
     res.status(201).json(serialize(db.prepare('SELECT * FROM finance_entries WHERE id = ?').get(lastInsertRowid)));
   });
@@ -122,18 +190,75 @@ export function financeRouter(db, { auth, member, publish }) {
   router.patch(`${base}/entries/:id`, auth, member, managers, (req, res) => {
     const existing = find(req);
     if (!existing) return res.status(404).json({ error: 'Nicht gefunden' });
-    const { row, error } = parse(req, { ...existing, private: Boolean(existing.private) });
+    const from = req.body?.from_month;
+    if (from !== undefined && from !== null && !MONTH_RE.test(String(from))) return res.status(400).json({ error: 'Ungültiger Monat' });
+    // „Ab Monat X ändern“: alter Eintrag endet im Vormonat, ab X gilt ein neuer (frühere Monate bleiben richtig)
+    const split = from && existing.interval !== 'once' && from > (existing.valid_from ?? '0000-00') && (!existing.valid_until || from <= existing.valid_until);
+    const body = { ...req.body };
+    delete body.from_month;
+    const { row, error } = parse({ ...req, body: split ? { ...body, valid_from: from } : body }, { ...existing, private: Boolean(existing.private), budget: Boolean(existing.budget) });
     if (error) return res.status(400).json({ error });
-    db.prepare('UPDATE finance_entries SET owner_id = ?, kind = ?, title = ?, amount = ?, interval = ?, month = ?, category = ?, private = ? WHERE id = ?')
-      .run(row.owner_id, row.kind, row.title, row.amount, row.interval, row.month, row.category, row.private, existing.id);
+    let id = existing.id;
+    db.exec('BEGIN');
+    try {
+      if (split) {
+        db.prepare('UPDATE finance_entries SET valid_until = ? WHERE id = ?').run(shiftMonth(from, -1), existing.id);
+        id = insertEntry(req.familyId, row, req.user.id);
+        // Einkäufe ab dem neuen Monat hängen am neuen Budget
+        if (existing.budget) db.prepare('UPDATE finance_spending SET entry_id = ? WHERE entry_id = ? AND substr(date, 1, 7) >= ?').run(id, existing.id, from);
+      } else {
+        db.prepare(`UPDATE finance_entries SET ${COLS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...COLS.map((c) => row[c]), existing.id);
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
     publish(req.familyId, 'finance');
-    res.json(serialize(db.prepare('SELECT * FROM finance_entries WHERE id = ?').get(existing.id)));
+    res.json(serialize(db.prepare('SELECT * FROM finance_entries WHERE id = ?').get(id)));
   });
 
   router.delete(`${base}/entries/:id`, auth, member, managers, (req, res) => {
     const existing = find(req);
     if (!existing) return res.status(404).json({ error: 'Nicht gefunden' });
     db.prepare('DELETE FROM finance_entries WHERE id = ?').run(existing.id);
+    publish(req.familyId, 'finance');
+    res.status(204).end();
+  });
+
+  // Haushaltsgeld: echte Einkäufe auf ein Budget buchen { entry_id, date: JJJJ-MM-TT, amount (Cent), note }
+  router.post(`${base}/spending`, auth, member, managers, (req, res) => {
+    const b = req.body ?? {};
+    const budget = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND id = ? AND budget = 1').get(req.familyId, Number(b.entry_id));
+    if (!budget) return res.status(400).json({ error: 'Unbekanntes Budget' });
+    if (typeof b.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return res.status(400).json({ error: 'Ungültiges Datum' });
+    const amount = Number(b.amount);
+    if (!Number.isInteger(amount) || amount === 0 || Math.abs(amount) > MAX_AMOUNT) return res.status(400).json({ error: 'Ungültiger Betrag' });
+    const note = typeof b.note === 'string' ? b.note.trim().slice(0, 100) : '';
+    const { lastInsertRowid } = db.prepare('INSERT INTO finance_spending (family_id, entry_id, date, amount, note, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(req.familyId, budget.id, b.date, amount, note, req.user.id);
+    publish(req.familyId, 'finance');
+    res.status(201).json(db.prepare('SELECT * FROM finance_spending WHERE id = ?').get(lastInsertRowid));
+  });
+
+  router.delete(`${base}/spending/:id`, auth, member, managers, (req, res) => {
+    const { changes } = db.prepare('DELETE FROM finance_spending WHERE family_id = ? AND id = ?').run(req.familyId, Number(req.params.id));
+    publish(req.familyId, 'finance');
+    res.status(changes ? 204 : 404).end();
+  });
+
+  // Abhaken: { month, key: 'transfer:<userId>' | 'savings', done, amount }
+  router.put(`${base}/checks`, auth, member, managers, (req, res) => {
+    const { month, key, done } = req.body ?? {};
+    if (!MONTH_RE.test(String(month)) || typeof key !== 'string' || !/^(transfer:\d+|savings)$/.test(key)) return res.status(400).json({ error: 'Ungültig' });
+    if (done) {
+      const amount = Number.isInteger(req.body.amount) ? req.body.amount : 0;
+      db.prepare(`INSERT INTO finance_checks (family_id, month, key, amount, done_by) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (family_id, month, key) DO UPDATE SET amount = excluded.amount, done_by = excluded.done_by, done_at = datetime('now')`)
+        .run(req.familyId, month, key, amount, req.user.id);
+    } else {
+      db.prepare('DELETE FROM finance_checks WHERE family_id = ? AND month = ? AND key = ?').run(req.familyId, month, key);
+    }
     publish(req.familyId, 'finance');
     res.status(204).end();
   });

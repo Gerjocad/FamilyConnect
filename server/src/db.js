@@ -152,6 +152,11 @@ const ADDED_COLUMNS = [
   ['locate_requests', 'secret', 'TEXT'],
   // Finanzen: einmalige Zahlung in diesem Monat (JJJJ-MM)
   ['finance_entries', 'month', 'TEXT'],
+  // Finanzen: gilt ab/bis (JJJJ-MM), Abbuchungsmonat (1–12) bei vierteljährlich usw., Haushaltsgeld-Budget
+  ['finance_entries', 'valid_from', 'TEXT'],
+  ['finance_entries', 'valid_until', 'TEXT'],
+  ['finance_entries', 'due_month', 'INTEGER'],
+  ['finance_entries', 'budget', 'INTEGER NOT NULL DEFAULT 0'],
   ['events', 'cancelled_dates', "TEXT NOT NULL DEFAULT '[]'"],
   // Aus einer Kalenderdatei (.ics) importiert: Name des Kalenders und UID des Termins (für erneuten Import)
   ['events', 'source', "TEXT NOT NULL DEFAULT ''"],
@@ -186,6 +191,27 @@ const ADDED_COLUMNS = [
 ];
 
 const ADDED_TABLES = `
+-- Haushaltsgeld: echte Einkäufe, gebucht auf ein Budget (finance_entries.budget = 1)
+CREATE TABLE IF NOT EXISTS finance_spending (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  entry_id INTEGER NOT NULL REFERENCES finance_entries(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Abgehakt pro Monat: Überweisung aufs gemeinsame Konto (transfer:<userId>) und Rest aufs Sparkonto (savings)
+CREATE TABLE IF NOT EXISTS finance_checks (
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  month TEXT NOT NULL,
+  key TEXT NOT NULL,
+  amount INTEGER NOT NULL DEFAULT 0,
+  done_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  done_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (family_id, month, key)
+);
 -- Verbundene Kalender (Google o. Ä. über die geheime iCal-Adresse); visibility: private | family | custom (viewer_ids)
 CREATE TABLE IF NOT EXISTS calendar_feeds (
   id INTEGER PRIMARY KEY,

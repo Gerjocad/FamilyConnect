@@ -1426,3 +1426,32 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .feed-help ol { margin: 6px 0; padding-left: 20px; line-height: 1.5; }
 .feed-help summary { cursor: pointer; font-weight: 600; }
 .plain-fieldset legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+
+/* Finanzen: Überweisung abhaken, Haushaltsgeld, Abbuchungen */
+.transfer-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.transfer-change { color: var(--warning, #b7791f); font-size: 0.75rem; max-width: 140px; }
+.transfer-check { font-size: 0.8rem; }
+.transfer-list li.done { opacity: 0.75; }
+.transfer-list li.done .transfer-amount { text-decoration: line-through; text-decoration-thickness: 2px; }
+.finance-new { color: var(--success); font-weight: 600; }
+.finance-end { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.budget { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.budget-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.budget-bar { height: 10px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.budget-bar span { display: block; height: 100%; background: var(--success); border-radius: inherit; transition: width 0.3s; }
+.budget-bar.tight span { background: #e0a800; }
+.budget-bar.over span { background: var(--danger); }
+.budget-rest { margin: 0; font-size: 0.9rem; }
+.budget-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.budget-add input { flex: 1 1 90px; min-width: 0; }
+.budget-add input[type="date"] { flex: 1 1 130px; }
+.budget-list summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
+.budget-list ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.budget-list li { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.budget-savings { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--border); }
+.budget-savings.done { border-style: solid; border-color: var(--success); }
+.due-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.due-list li { display: flex; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.due-list li.now { outline: 2px solid var(--accent); }
+.due-month { width: 120px; flex-shrink: 0; font-weight: 700; font-size: 0.85rem; }
+.due-items { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 0.9rem; }

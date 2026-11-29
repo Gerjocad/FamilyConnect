@@ -12,6 +12,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.83',
+    date: '2026-11-29',
+    title: 'Finanzen ausgebaut',
+    changes: [
+      'Beträge mit „gilt ab“ und „endet nach“: z. B. Mieterhöhung ab April – frühere Monate bleiben richtig; Einträge lassen sich ab einem Monat beenden',
+      'Halbjährliche Zahlungen und Abbuchungsmonat: neue Karte „Größere Abbuchungen“ zeigt, wann was abgebucht wird',
+      'Neue Aufteilung „Gleich viel übrig“: beide behalten nach Ausgaben und Überweisung gleich viel',
+      'Überweisung pro Monat abhaken; Hinweis „Dauerauftrag anpassen“, wenn sich der Betrag ändert',
+      'Haushaltsgeld: Budget festlegen, Einkäufe eintragen – was übrig bleibt, kommt aufs Sparkonto (zum Abhaken)',
+    ],
+  },
+  {
     version: '1.82',
     date: '2026-11-26',
     title: 'Google Kalender in der App',

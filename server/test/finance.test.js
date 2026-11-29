@@ -102,3 +102,69 @@ describe('Finanzen: API', () => {
     assert.equal((await api(f, { token: mama })).data.summary.people[1].transfer, 53000);
   });
 });
+
+describe('Finanzen: gültig ab, Abbuchung, gleich viel übrig, Haushaltsgeld', () => {
+  test('gleich viel übrig', () => {
+    const people = [{ id: 1 }, { id: 2 }];
+    const e = (owner_id, kind, amount) => ({ owner_id, kind, amount, interval: 'monthly' });
+    // Rest: Papa 3000−1000 = 2000 €, Mama 1500−300 = 1200 €; gemeinsam 1000 € → beide behalten 1100 €
+    const r = calculate([e(null, 'expense', 100000), e(1, 'income', 300000), e(1, 'expense', 100000), e(2, 'income', 150000), e(2, 'expense', 30000)], people, { mode: 'equal_left', shares: {} });
+    assert.deepEqual(r.people.map((p) => [p.part, p.left]), [[90000, 110000], [10000, 110000]]);
+    // Mama hat weniger als nötig übrig → zahlt nichts, Papa alles
+    const r2 = calculate([e(null, 'expense', 100000), e(1, 'income', 400000), e(2, 'income', 20000)], people, { mode: 'equal_left', shares: {} });
+    assert.deepEqual(r2.people.map((p) => p.part), [100000, 0]);
+  });
+
+  test('Abbuchungsmonat', async () => {
+    const { dueIn } = await import('../src/finance.js');
+    const q = { interval: 'quarterly', due_month: 2 };
+    assert.deepEqual(['2027-02', '2027-05', '2027-08', '2027-11'].map((m) => dueIn(q, m)), [true, true, true, true]);
+    assert.equal(dueIn(q, '2027-03'), false);
+    assert.equal(dueIn({ interval: 'halfyearly', due_month: 10 }, '2027-04'), true);
+    assert.equal(dueIn({ interval: 'yearly', due_month: 10, valid_until: '2027-06' }, '2027-10'), false, 'abgelaufen');
+  });
+
+  test('API: ab Monat ändern, beenden, Budget und Sparkonto, abhaken', async () => {
+    const reg = async (name) => (await api('/auth/register', { method: 'POST', body: { name, email: `${name}@geld2.test`, password: 'geheim123' } })).data.token;
+    const mama = await reg('Mama');
+    const { data: fam } = await api('/families', { token: mama, method: 'POST', body: { name: 'F' } });
+    const f = `/families/${fam.id}/finance`;
+    const add = (body) => api(`${f}/entries`, { token: mama, method: 'POST', body });
+    const needed = async (month) => (await api(`${f}?month=${month}`, { token: mama })).data.summary.needed;
+
+    const { data: rent } = await add({ owner_id: null, kind: 'expense', title: 'Miete', amount: 100000, interval: 'monthly', valid_from: '2027-01' });
+    assert.equal(await needed('2026-12'), 0, 'vor „gilt ab“ nichts');
+    assert.equal(await needed('2027-01'), 100000);
+    // Mieterhöhung ab April
+    const { data: newer } = await api(`${f}/entries/${rent.id}`, { token: mama, method: 'PATCH', body: { amount: 110000, from_month: '2027-04' } });
+    assert.notEqual(newer.id, rent.id);
+    assert.equal(newer.valid_from, '2027-04');
+    assert.equal(await needed('2027-03'), 100000, 'März bleibt alt');
+    assert.equal(await needed('2027-04'), 110000);
+    // beenden
+    await api(`${f}/entries/${newer.id}`, { token: mama, method: 'PATCH', body: { valid_until: '2027-09' } });
+    assert.equal(await needed('2027-10'), 0);
+    assert.equal((await add({ owner_id: null, kind: 'expense', title: 'x', amount: 1, interval: 'monthly', valid_from: '2027-05', valid_until: '2027-01' })).status, 400);
+
+    const { data: kfz } = await add({ owner_id: null, kind: 'expense', title: 'Kfz-Versicherung', amount: 60000, interval: 'yearly', due_month: 3, valid_from: '2027-01' });
+    assert.equal(kfz.due_month, 3);
+
+    const { data: food } = await add({ owner_id: null, kind: 'expense', title: 'Lebensmittel', amount: 60000, interval: 'monthly', budget: true, valid_from: '2027-01' });
+    assert.equal(food.budget, true);
+    const spend = (date, amount) => api(`${f}/spending`, { token: mama, method: 'POST', body: { entry_id: food.id, date, amount, note: 'Einkauf' } });
+    assert.equal((await spend('2027-02-03', 12000)).status, 201);
+    await spend('2027-02-10', 30000);
+    await spend('2027-03-01', 5000);
+    assert.equal((await api(`${f}/spending`, { token: mama, method: 'POST', body: { entry_id: rent.id, date: '2027-02-01', amount: 100 } })).status, 400, 'nur auf Budgets');
+    const feb = (await api(`${f}?month=2027-02`, { token: mama })).data;
+    assert.deepEqual(feb.spending.map((s) => s.amount), [30000, 12000]);
+
+    assert.equal((await api(`${f}/checks`, { token: mama, method: 'PUT', body: { month: '2027-02', key: 'savings', done: true, amount: 18000 } })).status, 204);
+    await api(`${f}/checks`, { token: mama, method: 'PUT', body: { month: '2027-02', key: `transfer:${feb.people[0].id}`, done: true, amount: 100 } });
+    const checked = (await api(`${f}?month=2027-02`, { token: mama })).data.checks;
+    assert.deepEqual(checked.map((c) => c.key).sort(), ['savings', `transfer:${feb.people[0].id}`]);
+    await api(`${f}/checks`, { token: mama, method: 'PUT', body: { month: '2027-02', key: 'savings', done: false } });
+    assert.equal((await api(`${f}?month=2027-02`, { token: mama })).data.checks.length, 1);
+    assert.equal((await api(`${f}?month=2027-03`, { token: mama })).data.previous.month, '2027-02');
+  });
+});
