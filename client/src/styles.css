@@ -1482,3 +1482,7 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .budget-dash-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .budget-dash-rest { font-size: 1.6rem; font-weight: 800; color: var(--success); }
 .budget-dash-rest.negative { color: var(--danger); }
+.budget-purchases { margin: 2px 4px 6px 10px; font-size: 0.85rem; }
+.budget-purchases summary { cursor: pointer; color: var(--muted); }
+.budget-purchases ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.budget-purchases li { display: flex; gap: 8px; align-items: center; }

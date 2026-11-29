@@ -49,6 +49,27 @@
   .b-bar i { display: block; height: 100%; background: var(--green); border-radius: 8px; }
   .b-bar i.tight { background: #f5c542; }
   .b-bar i.over { background: var(--warn); }
+  .b-add { margin-top: 8px; width: 100%; font-size: 14px; font-weight: 700; color: #fff; background: rgba(70, 227, 165, 0.18); border: 1px solid rgba(70, 227, 165, 0.5); border-radius: 10px; padding: 7px 8px; }
+  /* Einkauf eintragen (Fenster über allem) */
+  .buy { display: none; position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 20; background: rgba(5, 8, 25, 0.85); }
+  .buy.open { display: block; }
+  .buy-box { width: 640px; max-width: 96%; margin: 18px auto 0; background: #1a224e; border: 1px solid var(--line); border-radius: 18px; padding: 16px 20px; }
+  .buy-head { display: flex; align-items: center; }
+  .buy-head h2 { -webkit-box-flex: 1; flex: 1; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0; }
+  .buy-amount { font-size: 40px; font-weight: 800; text-align: center; margin: 6px 0 10px; color: var(--green); }
+  .buy-row { display: flex; }
+  .buy-keys { width: 300px; margin-right: 18px; }
+  .buy-keys button { width: 31%; margin: 0 1% 8px; height: 52px; font-size: 24px; font-weight: 700; color: #fff; background: rgba(255,255,255,0.08); border: 0; border-radius: 12px; }
+  .buy-side { -webkit-box-flex: 1; flex: 1; min-width: 0; }
+  .buy-side h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin: 0 0 6px; }
+  .buy-chip { display: inline-block; font-size: 15px; color: #fff; background: rgba(255,255,255,0.08); border: 2px solid transparent; border-radius: 999px; padding: 6px 12px; margin: 0 6px 6px 0; }
+  .buy-chip.on { border-color: var(--green); background: rgba(70, 227, 165, 0.2); }
+  .buy-actions { margin-top: 10px; text-align: right; }
+  .buy-actions button { font-size: 18px; font-weight: 700; border: 0; border-radius: 12px; padding: 12px 22px; margin-left: 8px; }
+  .buy-ok { color: #0b1026; background: var(--green); }
+  .buy-ok[disabled] { opacity: 0.4; }
+  .buy-cancel { color: #fff; background: rgba(255,255,255,0.1); }
+  .buy-msg { color: var(--warn); font-size: 14px; margin-top: 6px; min-height: 18px; }
   .climate div { display: flex; justify-content: space-between; margin-top: 3px; font-size: 14px; }
   .climate .bad { color: var(--warn); font-weight: 700; }
 
@@ -162,6 +183,7 @@
 <button class="fullscreen-hint" id="fullscreen" type="button">⛶ Vollbild – antippen</button>
 <div class="status" id="status"></div>
 <div id="sleep"><div id="sleep-clock"></div></div>
+<div id="buy" class="buy"></div>
 <script>
 // Wanddisplay: altes JavaScript (ES5) ohne Bibliotheken, damit es auf Fire OS 5 läuft.
 (function () {
@@ -382,7 +404,8 @@
       html += '<div class="budget"><h2>🛒 ' + esc(bg.title) + '</h2>' +
         '<div class="b-rest' + (rest < 0 ? ' bad' : '') + '">' + (rest < 0 ? '− ' : '') + euro(Math.abs(rest)) + '</div>' +
         '<div class="b-sub">' + (rest < 0 ? 'drüber' : 'noch übrig') + ' von ' + euro(bg.amount) + '</div>' +
-        '<div class="b-bar"><i class="' + (rest < 0 ? 'over' : pct > 85 ? 'tight' : '') + '" style="width:' + pct + '%"></i></div></div>';
+        '<div class="b-bar"><i class="' + (rest < 0 ? 'over' : pct > 85 ? 'tight' : '') + '" style="width:' + pct + '%"></i></div>' +
+        '<button type="button" class="b-add" data-budget="' + bg.id + '" data-title="' + esc(bg.title) + '">＋ Einkauf eintragen</button></div>';
     }
     if (data.climate.length) {
       html += '<div class="climate"><h2>Raumklima</h2>';
@@ -569,6 +592,84 @@
     awakeUntil = new Date().getTime() + Math.max(sleepAfter, 30) * 1000;
     setAsleep(false);
   }, true);
+
+  // --- Einkauf eintragen (Haushaltsgeld) ------------------------------------------------
+  var buyEl = document.getElementById('buy');
+  var buy = null;   // { budget, title, digits, note, member, sending, msg }
+  var SHOPS = ['Rewe', 'Aldi', 'Lidl', 'Edeka', 'Netto', 'Kaufland', 'Bäcker', 'Drogerie', 'Markt', 'Sonstiges'];
+  function buyCents() { return buy.digits ? parseInt(buy.digits, 10) : 0; }
+  function renderBuy() {
+    if (!buy) { buyEl.className = 'buy'; buyEl.innerHTML = ''; return; }
+    var keys = '';
+    var k = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'];
+    for (var i = 0; i < k.length; i++) keys += '<button type="button" data-key="' + k[i] + '">' + k[i] + '</button>';
+    var shops = '';
+    for (var j = 0; j < SHOPS.length; j++) shops += '<button type="button" class="buy-chip' + (buy.note === SHOPS[j] ? ' on' : '') + '" data-shop="' + esc(SHOPS[j]) + '">' + esc(SHOPS[j]) + '</button>';
+    var people = '';
+    for (var m = 0; data && m < data.members.length; m++) {
+      var mem = data.members[m];
+      people += '<button type="button" class="buy-chip' + (buy.member === mem.id ? ' on' : '') + '" data-member="' + mem.id + '">' + esc(mem.name.split(' ')[0]) + '</button>';
+    }
+    buyEl.className = 'buy open';
+    buyEl.innerHTML = '<div class="buy-box"><div class="buy-head"><h2>🛒 Einkauf · ' + esc(buy.title) + '</h2></div>' +
+      '<div class="buy-amount">' + euro(buyCents()) + '</div>' +
+      '<div class="buy-row"><div class="buy-keys">' + keys + '</div>' +
+      '<div class="buy-side"><h3>Wo?</h3>' + shops + '<h3>Wer hat eingekauft?</h3>' + people + '</div></div>' +
+      '<div class="buy-msg">' + esc(buy.msg || '') + '</div>' +
+      '<div class="buy-actions"><button type="button" class="buy-cancel" data-act="cancel">Abbrechen</button>' +
+      '<button type="button" class="buy-ok" data-act="ok"' + (buyCents() > 0 && !buy.sending ? '' : ' disabled') + '>' + (buy.sending ? 'Trage ein …' : 'Eintragen') + '</button></div></div>';
+  }
+  function sendBuy() {
+    buy.sending = true;
+    buy.msg = '';
+    renderBuy();
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/wall/' + code + '/spending');
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.timeout = 15000;
+    xhr.onload = function () {
+      if (xhr.status === 201) {
+        buy = null;
+        renderBuy();
+        load();
+        return;
+      }
+      var body = null;
+      try { body = JSON.parse(xhr.responseText); } catch (e) { /* egal */ }
+      buy.sending = false;
+      buy.msg = (body && body.error) || 'Hat nicht geklappt – bitte nochmal';
+      renderBuy();
+    };
+    xhr.onerror = xhr.ontimeout = function () {
+      buy.sending = false;
+      buy.msg = 'Server nicht erreichbar – bitte nochmal';
+      renderBuy();
+    };
+    xhr.send(JSON.stringify({ entry_id: buy.budget, amount: buyCents(), note: buy.note, member_id: buy.member }));
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    while (t && t !== document && !t.getAttribute('data-budget') && !t.getAttribute('data-key') && !t.getAttribute('data-shop') && !t.getAttribute('data-member') && !t.getAttribute('data-act')) t = t.parentNode;
+    if (!t || t === document) return;
+    if (t.getAttribute('data-budget')) {
+      buy = { budget: parseInt(t.getAttribute('data-budget'), 10), title: t.getAttribute('data-title'), digits: '', note: '', member: null, sending: false, msg: '' };
+      renderBuy();
+      return;
+    }
+    if (!buy || buy.sending) return;
+    var key = t.getAttribute('data-key');
+    if (key === 'C') buy.digits = '';
+    else if (key === '⌫') buy.digits = buy.digits.slice(0, -1);
+    else if (key && buy.digits.length < 6) buy.digits = (buy.digits + key).replace(/^0+/, '');
+    if (t.getAttribute('data-shop')) buy.note = buy.note === t.getAttribute('data-shop') ? '' : t.getAttribute('data-shop');
+    if (t.getAttribute('data-member')) {
+      var id = parseInt(t.getAttribute('data-member'), 10);
+      buy.member = buy.member === id ? null : id;
+    }
+    if (t.getAttribute('data-act') === 'cancel') { buy = null; renderBuy(); return; }
+    if (t.getAttribute('data-act') === 'ok') { if (buyCents() > 0) sendBuy(); return; }
+    renderBuy();
+  });
 
   function load() {
     get('/api/wall/' + code, function (status, body) {

@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.86',
+    date: '2026-11-29',
+    title: 'Einkauf am Wanddisplay eintragen',
+    changes: [
+      'Wanddisplay: Knopf „Einkauf eintragen“ beim Haushaltsgeld – Betrag eintippen, Laden und wer eingekauft hat antippen, fertig',
+      'Finanzen: Die Einkäufe stehen jetzt auch beim gemeinsamen Konto unter dem Haushaltsgeld (ausgegeben, übrig, Liste)',
+    ],
+  },
+  {
     version: '1.85',
     date: '2026-11-29',
     title: 'Haushaltsgeld auf dem Wanddisplay',

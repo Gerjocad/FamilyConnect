@@ -241,6 +241,7 @@ function EntryGroupCard({ title, icon, personId, state, owner, month, groups, fo
                     </span>
                     <span className={`finance-amount ${e.amount < 0 ? 'negative' : ''}`}>{euro(perMonth(e, month))}</span>
                   </button>
+                  {e.budget && <BudgetPurchases entry={e} state={state} />}
                 </li>
               ))}
             </ul>
@@ -409,6 +410,33 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
         {ending && <p className="hint">„Beenden“ heißt: ab {monthName(from)} fällt der Eintrag weg, die Monate davor bleiben, wie sie waren. Den Monat oben bei „Änderung gilt ab“ einstellen.</p>}
       </form>
     </Modal>
+  );
+}
+
+/** Gemeinsames Konto: die echten Einkäufe unter dem Haushaltsgeld-Eintrag */
+function BudgetPurchases({ entry, state }: { entry: FinanceEntry; state: FinanceState }) {
+  const { member } = useFamily();
+  const list = state.spending.filter((x) => x.entry_id === entry.id);
+  const spent = list.reduce((a, x) => a + x.amount, 0);
+  const rest = entry.amount - spent;
+  return (
+    <details className="budget-purchases">
+      <summary>
+        {list.length ? `${list.length} ${list.length === 1 ? 'Einkauf' : 'Einkäufe'}` : 'Noch keine Einkäufe'}: <b>{euro(spent)}</b> ausgegeben ·{' '}
+        <b className={rest < 0 ? 'negative' : ''}>{rest >= 0 ? `${euro(rest)} übrig` : `${euro(-rest)} drüber`}</b>
+      </summary>
+      {list.length > 0 && (
+        <ul>
+          {list.map((x) => (
+            <li key={x.id}>
+              <span>{new Date(x.date).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}</span>
+              <span className="spacer">{x.note || '–'}{x.created_by && <small className="muted"> · {member(x.created_by)?.name.split(' ')[0]}</small>}</span>
+              <b>{euro(x.amount)}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
 

@@ -173,3 +173,19 @@ describe('Finanzen: gültig ab, Abbuchung, gleich viel übrig, Haushaltsgeld', (
     assert.deepEqual(year.months[1].checks.map((c) => c.key), [`transfer:${feb.people[0].id}`]);
   });
 });
+
+describe('Finanzen: Einkauf am Wanddisplay', () => {
+  test('Code statt Anmeldung, nur Haushaltsgeld, Betrag begrenzt', async () => {
+    const tok = (await api('/auth/register', { method: 'POST', body: { name: 'Wand', email: 'wand@geld3.test', password: 'geheim123' } })).data.token;
+    const { data: fam } = await api('/families', { token: tok, method: 'POST', body: { name: 'F' } });
+    const wall = (await api(`/families/${fam.id}/wall-displays`, { token: tok, method: 'POST', body: { name: 'Flur' } })).data;
+    const buy = (body) => api(`/wall/${wall.token}/spending`, { method: 'POST', body });
+    assert.equal((await buy({ amount: 500 })).status, 400, 'noch kein Budget');
+    const { data: food } = await api(`/families/${fam.id}/finance/entries`, { token: tok, method: 'POST', body: { owner_id: null, kind: 'expense', title: 'Lebensmittel', amount: 60000, interval: 'monthly', budget: true } });
+    assert.equal((await buy({ amount: 200000 })).status, 400, 'höchstens 1.000 €');
+    assert.equal((await api('/wall/FALSCH/spending', { method: 'POST', body: { amount: 500 } })).status, 404);
+    assert.equal((await buy({ amount: 2340, note: 'Bäcker' })).status, 201);
+    const wallData = (await api(`/wall/${wall.token}`)).data;
+    assert.deepEqual(wallData.budget, [{ id: food.id, title: 'Lebensmittel', amount: 60000, spent: 2340 }]);
+  });
+});

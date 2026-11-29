@@ -281,6 +281,7 @@ export function wallRouter(db, { auth, member, hub, weather, tuya, holidays, for
     const budget = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND budget = 1').all(familyId)
       .filter((e) => activeIn(e, month))
       .map((e) => ({
+        id: e.id,
         title: e.title,
         amount: e.amount,
         spent: db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM finance_spending WHERE entry_id = ? AND substr(date, 1, 7) = ?").get(e.id, month).s,
@@ -323,6 +324,26 @@ export function wallRouter(db, { auth, member, hub, weather, tuya, holidays, for
     sensors.set(row.id, s);
     if (!before || before.present !== s.present || before.dark !== s.dark) hub.publish(row.family_id, 'wall-sensor', sensorEvent(row));
     res.json({ present: s.present, lux: s.lux, dark: s.dark, sleep_after: row.sleep_after });
+  });
+
+  // Einkauf am Wanddisplay eintragen (Haushaltsgeld): { entry_id, amount (Cent), note, member_id }
+  // Ohne Anmeldung – daher nur kleine Beträge und nur auf ein Haushaltsgeld-Budget der Familie.
+  router.post('/api/wall/:token/spending', display, (req, res) => {
+    const familyId = req.display.family_id;
+    const b = req.body ?? {};
+    const month = localKey(new Date()).slice(0, 7);
+    const budgets = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND budget = 1').all(familyId).filter((e) => activeIn(e, month));
+    const entry = b.entry_id ? budgets.find((e) => e.id === Number(b.entry_id)) : budgets.length === 1 ? budgets[0] : null;
+    if (!entry) return res.status(400).json({ error: 'Kein Haushaltsgeld-Budget gefunden' });
+    const amount = Number(b.amount);
+    if (!Number.isInteger(amount) || amount <= 0 || amount > 100_000) return res.status(400).json({ error: 'Betrag zwischen 0,01 € und 1.000 €' });
+    const note = typeof b.note === 'string' ? b.note.trim().slice(0, 100) : '';
+    const memberId = Number.isInteger(b.member_id)
+      && db.prepare('SELECT 1 FROM memberships WHERE family_id = ? AND user_id = ?').get(familyId, b.member_id) ? b.member_id : null;
+    db.prepare('INSERT INTO finance_spending (family_id, entry_id, date, amount, note, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(familyId, entry.id, localKey(new Date()), amount, note || 'Wanddisplay', memberId);
+    hub.publish(familyId, 'finance');
+    res.status(201).json({ ok: true });
   });
 
   // Live-Hinweis bei Änderungen (wie /api/live, aber über den Link)
