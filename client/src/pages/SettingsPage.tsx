@@ -5,6 +5,9 @@ import { CHANGELOG, CURRENT_VERSION, hasUnseenChanges } from '../changelog';
 import { Link } from 'react-router';
 import { Avatar, initials as nameInitials } from '../components/Avatar';
 import { ClimateSettings } from '../components/ClimateSettings';
+import { MorningSettings } from '../components/MorningSettings';
+import { DinnerPollSettings } from '../components/DinnerPollSettings';
+import { UsageOverview } from '../components/UsageOverview';
 import { CalendarFeeds } from '../components/CalendarFeeds';
 import { SmartSettings } from '../components/SmartSettings';
 import { ServerUpdateCard } from '../components/ServerUpdateCard';
@@ -155,6 +158,7 @@ export function SettingsPage() {
         </form>
         <p className="muted">Angemeldet als {user.email}</p>
           <p className="muted">Angemeldet als {user.email}</p>
+          <MorningSettings />
         </SettingsGroup>
 
         <SettingsGroup
@@ -320,6 +324,18 @@ export function SettingsPage() {
               />
               🏁 Formel 1: Rennsonntage mit Startzeit im Kalender zeigen
             </label>
+          </SettingsGroup>
+        )}
+
+        {isAdmin && (
+          <SettingsGroup id="ablaeufe" icon="meal" title="Automatisch" summary="Abendessen-Umfrage">
+            <DinnerPollSettings />
+          </SettingsGroup>
+        )}
+
+        {isAdmin && (
+          <SettingsGroup id="nutzung" icon="star" title="Nutzung" summary="Wer nutzt was in der App">
+            <UsageOverview />
           </SettingsGroup>
         )}
 

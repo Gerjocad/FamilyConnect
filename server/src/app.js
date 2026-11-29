@@ -14,6 +14,7 @@ import { ServerBackup, backupRouter } from './backup.js';
 import { smartRouter } from './smart.js';
 import { wakeLightRouter } from './wakeLight.js';
 import { calendarFeedsRouter } from './calendarFeeds.js';
+import { notifyShopper, routinesRouter } from './routines.js';
 import { ServerUpdate, serverUpdateRouter } from './serverUpdate.js';
 import { complaintsRouter } from './complaints.js';
 import { eventCommentsRouter, followEventDate } from './eventComments.js';
@@ -66,6 +67,7 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
   const hub = new LiveHub();
   // für Hintergrundaufgaben in index.js (z. B. Kalender-Abgleich)
   app.locals.publish = (familyId, name) => hub.publish(familyId, name);
+  app.locals.weather = weather;
   const auth = requireUser(db);
   const member = requireMember(db);
 
@@ -111,7 +113,7 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
 
   const familyDetails = (familyId) => {
     const family = db.prepare(
-      'SELECT id, name, invite_code, state, weather_place, weather_lat, weather_lon, show_f1, points_enabled, created_at FROM families WHERE id = ?'
+      'SELECT id, name, invite_code, state, weather_place, weather_lat, weather_lon, show_f1, points_enabled, dinner_poll_time, dinner_poll_close, created_at FROM families WHERE id = ?'
     ).get(familyId);
     family.show_f1 = Boolean(family.show_f1);
     // Punkte & Belohnungen: im Menü für alle, sobald die Eltern sie eingeschaltet haben
@@ -458,6 +460,7 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
   app.use(postExtrasRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), push }));
   app.use(weatherRouter(db, { auth, member, weather }));
   app.use(wallRouter(db, { auth, member, hub, weather, tuya, holidays, formula1 }));
+  app.use(routinesRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), push, weather }));
   app.use(calendarFeedsRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), fetchImpl: calendarFetch }));
   app.use(wakeLightRouter(db, { auth, member, holidays, publish: (familyId, name) => hub.publish(familyId, name) }));
   app.use(pointsRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), push }));
@@ -483,6 +486,7 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
         recordMentions(db, change);
         followEventDate(db, change, (familyId, name) => hub.publish(familyId, name));
         pointsForTaskChange(db, change, (familyId, name) => hub.publish(familyId, name));
+        notifyShopper(db, push, change);
         push?.handleChange(change);
       }));
   }

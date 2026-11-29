@@ -45,6 +45,9 @@ export interface Family {
   weather_place: string | null;
   /** Formel-1-Rennsonntage im Kalender */
   show_f1: boolean;
+  /** automatische Abendessen-Umfrage: Start/Schluss (HH:MM), null = aus */
+  dinner_poll_time?: string | null;
+  dinner_poll_close?: string | null;
   /** Testfunktionen, die für die ganze Familie freigegeben sind */
   /** Punkte & Belohnungen eingeschaltet */
   points_enabled: boolean;

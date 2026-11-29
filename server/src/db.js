@@ -125,6 +125,12 @@ const ADDED_COLUMNS = [
   ['users', 'dashboard', 'TEXT'],
   // Termin aus einem verbundenen Kalender (Google): nur zum Ansehen, Sichtbarkeit über calendar_feeds
   ['events', 'feed_id', 'INTEGER'],
+  // Morgen-Nachricht: Uhrzeit (HH:MM) und an welchem Tag zuletzt geschickt
+  ['users', 'morning_time', 'TEXT'],
+  ['users', 'morning_sent', 'TEXT'],
+  // Abendessen-Umfrage: Start und Schluss (HH:MM); NULL = aus
+  ['families', 'dinner_poll_time', 'TEXT'],
+  ['families', 'dinner_poll_close', 'TEXT'],
   // NULL = Standard nach Rolle (Kinder sammeln Punkte)
   ['memberships', 'collects_points', 'INTEGER'],
   ['families', 'points_enabled', 'INTEGER NOT NULL DEFAULT 0'],
@@ -193,6 +199,25 @@ const ADDED_COLUMNS = [
 ];
 
 const ADDED_TABLES = `
+-- „Ich gehe einkaufen“: wer gerade mit welcher Liste unterwegs ist
+CREATE TABLE IF NOT EXISTS shopping_trips (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  store TEXT NOT NULL DEFAULT '',
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  ended_at TEXT
+);
+-- Nutzung: nur Zähler je Person, Tag und Bereich (keine Inhalte) – für die Übersicht der Admins
+CREATE TABLE IF NOT EXISTS usage_days (
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  area TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (family_id, user_id, day, area)
+);
 -- Haushaltsgeld: echte Einkäufe, gebucht auf ein Budget (finance_entries.budget = 1)
 CREATE TABLE IF NOT EXISTS finance_spending (
   id INTEGER PRIMARY KEY,

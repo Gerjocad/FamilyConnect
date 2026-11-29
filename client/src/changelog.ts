@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.88',
+    date: '2026-11-29',
+    title: 'Morgen-Nachricht, Ich gehe einkaufen, Abendessen-Umfrage',
+    changes: [
+      'Einkaufsliste: „🛒 Ich gehe einkaufen“ – alle bekommen Bescheid und können noch etwas dazuschreiben; neue Einträge kommen beim Einkäufer als Nachricht an',
+      'Abendessen-Umfrage (Admins schalten sie ein): ist nichts geplant, fragt die App nachmittags alle – das Ergebnis kommt in den Essensplan',
+      'Morgen-Nachricht (Test, nur Admins): jeden Morgen dein Tag als Push – Termine, Dienste, Aufgaben, Essen, Wetter, Haushaltsgeld',
+      'Für Admins: Übersicht, wer welche Bereiche der App wie oft nutzt (ohne Inhalte)',
+    ],
+  },
+  {
     version: '1.87',
     date: '2026-11-29',
     title: 'Finanzen: Zahlung in Raten',

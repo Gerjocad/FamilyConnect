@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { api } from '../api';
 import { Logo } from './Logo';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { useComplaints } from '../pages/ComplaintsPage';
@@ -143,6 +144,16 @@ export function Layout() {
     window.addEventListener(CLOSE_DRAWER_EVENT, close);
     return () => window.removeEventListener(CLOSE_DRAWER_EVENT, close);
   }, []);
+
+  // Nutzung zählen (nur der Bereich, keine Inhalte; derselbe Bereich höchstens alle 2 Minuten)
+  const lastArea = useRef<{ area: string; at: number } | null>(null);
+  useEffect(() => {
+    const area = pathname.split('/')[1] ?? '';
+    const prev = lastArea.current;
+    if (prev && prev.area === area && Date.now() - prev.at < 120_000) return;
+    lastArea.current = { area, at: Date.now() };
+    void api(`/families/${family.id}/usage`, { method: 'POST', body: { area } }).catch(() => undefined);
+  }, [pathname, family.id]);
 
   // Neue Seite immer von oben anzeigen
   useEffect(() => {

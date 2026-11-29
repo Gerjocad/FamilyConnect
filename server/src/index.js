@@ -9,6 +9,7 @@ import { RecipeImporter } from './recipeImport.js';
 import { checkClimateAlerts } from './climate.js';
 import { ServerBackup, watchBackup } from './backup.js';
 import { syncAllFeeds } from './calendarFeeds.js';
+import { runRoutines } from './routines.js';
 import { checkLoanReminders } from './loans.js';
 import { SpotifyClient } from './spotify.js';
 import { TuyaClient } from './tuya.js';
@@ -42,6 +43,8 @@ const spotify = new SpotifyClient({ configFile: process.env.SPOTIFY_CONFIG ?? '/
 const backup = new ServerBackup({ requestFile: process.env.BACKUP_REQUEST_FILE });
 const app = createApp(db, { staticDir: join(root, 'client', 'dist'), push, appRelease, uploadDir, recipeImporter, tuya, updater, spotify, backup });
 if (backup.enabled) watchBackup(db, backup, push);
+// Morgen-Nachricht und Abendessen-Umfrage: jede Minute prüfen (Server läuft in deutscher Zeit)
+setInterval(() => void runRoutines(db, { push, publish: app.locals.publish, weather: app.locals.weather }).catch((err) => console.error('Tagesabläufe:', err.message)), 60 * 1000).unref();
 // Verbundene Kalender (Google) alle 15 Minuten abgleichen
 const syncFeeds = () => void syncAllFeeds(db, { publish: app.locals.publish }).catch((err) => console.error('Kalender-Abgleich:', err.message));
 setTimeout(syncFeeds, 30_000).unref();

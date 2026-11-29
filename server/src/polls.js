@@ -29,11 +29,47 @@ function parsePlan(plan) {
 }
 
 /** Option mit den meisten Stimmen – nur wenn sie eindeutig vorne liegt */
-function clearWinner(poll) {
+export function clearWinner(poll) {
   const counts = poll.options.map((o) => ({ o, n: poll.votes.filter((v) => v.option_id === o.id).length }));
   const best = Math.max(0, ...counts.map((c) => c.n));
   const top = counts.filter((c) => c.n === best);
   return best > 0 && top.length === 1 ? top[0].o : null;
+}
+
+// Ergebnis eintragen: Essensplan (vorhandene Mahlzeit wird ersetzt) bzw. ganztägiger/zeitlicher Termin für alle
+export function closePlanPoll(db, familyId, postId, option, user, { publish, push }) {
+  const plan = db.prepare('SELECT * FROM poll_plans WHERE post_id = ?').get(postId);
+  const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(postId);
+  let ref;
+  let body;
+  let path;
+  if (plan.kind === 'meal') {
+    const recipe = db.prepare('SELECT id FROM recipes WHERE family_id = ? AND lower(title) = lower(?)').get(familyId, option.text);
+    const existing = db.prepare('SELECT id FROM meals WHERE family_id = ? AND date = ? AND slot = ?').get(familyId, plan.date, plan.slot);
+    if (existing) {
+      db.prepare('UPDATE meals SET title = ?, recipe_id = ? WHERE id = ?').run(option.text, recipe?.id ?? null, existing.id);
+      ref = existing.id;
+    } else {
+      ref = Number(db.prepare('INSERT INTO meals (family_id, date, slot, title, recipe_id, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(familyId, plan.date, plan.slot, option.text, recipe?.id ?? null, post.created_by).lastInsertRowid);
+    }
+    body = `${SLOT_LABEL[plan.slot]} am ${formatEventDate({ start: plan.date, all_day: true })} – steht im Essensplan`;
+    path = '/essen';
+    publish(familyId, 'meals');
+  } else {
+    const allDay = !plan.start_time;
+    const start = `${plan.date}T${plan.start_time ?? '00:00'}`;
+    const end = `${plan.date}T${allDay ? '23:59' : plan.end_time ?? addHours(plan.start_time, 2)}`;
+    ref = Number(db.prepare('INSERT INTO events (family_id, title, start, end, all_day, description, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(familyId, option.text, start, end, allDay ? 1 : 0, `Per Umfrage entschieden: ${post.text}`, post.created_by).lastInsertRowid);
+    body = `${formatEventDate({ start, all_day: allDay })} – steht im Kalender`;
+    path = `/kalender?tag=${plan.date}&termin=${ref}`;
+    publish(familyId, 'events');
+  }
+  db.prepare("UPDATE poll_plans SET result_option_id = ?, result_ref = ?, closed_at = datetime('now') WHERE post_id = ?").run(option.id, ref, postId);
+  publish(familyId, 'polls');
+  const everyone = db.prepare('SELECT user_id FROM memberships WHERE family_id = ?').all(familyId).map((m) => m.user_id);
+  push?.notify?.(everyone.filter((id) => id !== user?.id), { title: `🗳️ Entschieden: ${option.text}`, body, path });
 }
 
 export function pollsRouter(db, { auth, member, publish, push }) {
@@ -47,41 +83,7 @@ export function pollsRouter(db, { auth, member, publish, push }) {
     plan: db.prepare('SELECT kind, date, slot, start_time, end_time, result_option_id, result_ref, closed_at FROM poll_plans WHERE post_id = ?').get(postId) ?? null,
   });
 
-  // Ergebnis eintragen: Essensplan (vorhandene Mahlzeit wird ersetzt) bzw. ganztägiger/zeitlicher Termin für alle
-  const close = (familyId, postId, option, user) => {
-    const plan = db.prepare('SELECT * FROM poll_plans WHERE post_id = ?').get(postId);
-    const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(postId);
-    let ref;
-    let body;
-    let path;
-    if (plan.kind === 'meal') {
-      const recipe = db.prepare('SELECT id FROM recipes WHERE family_id = ? AND lower(title) = lower(?)').get(familyId, option.text);
-      const existing = db.prepare('SELECT id FROM meals WHERE family_id = ? AND date = ? AND slot = ?').get(familyId, plan.date, plan.slot);
-      if (existing) {
-        db.prepare('UPDATE meals SET title = ?, recipe_id = ? WHERE id = ?').run(option.text, recipe?.id ?? null, existing.id);
-        ref = existing.id;
-      } else {
-        ref = Number(db.prepare('INSERT INTO meals (family_id, date, slot, title, recipe_id, created_by) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(familyId, plan.date, plan.slot, option.text, recipe?.id ?? null, post.created_by).lastInsertRowid);
-      }
-      body = `${SLOT_LABEL[plan.slot]} am ${formatEventDate({ start: plan.date, all_day: true })} – steht im Essensplan`;
-      path = '/essen';
-      publish(familyId, 'meals');
-    } else {
-      const allDay = !plan.start_time;
-      const start = `${plan.date}T${plan.start_time ?? '00:00'}`;
-      const end = `${plan.date}T${allDay ? '23:59' : plan.end_time ?? addHours(plan.start_time, 2)}`;
-      ref = Number(db.prepare('INSERT INTO events (family_id, title, start, end, all_day, description, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(familyId, option.text, start, end, allDay ? 1 : 0, `Per Umfrage entschieden: ${post.text}`, post.created_by).lastInsertRowid);
-      body = `${formatEventDate({ start, all_day: allDay })} – steht im Kalender`;
-      path = `/kalender?tag=${plan.date}&termin=${ref}`;
-      publish(familyId, 'events');
-    }
-    db.prepare("UPDATE poll_plans SET result_option_id = ?, result_ref = ?, closed_at = datetime('now') WHERE post_id = ?").run(option.id, ref, postId);
-    publish(familyId, 'polls');
-    const everyone = db.prepare('SELECT user_id FROM memberships WHERE family_id = ?').all(familyId).map((m) => m.user_id);
-    push?.notify?.(everyone.filter((id) => id !== user?.id), { title: `🗳️ Entschieden: ${option.text}`, body, path });
-  };
+  const close = (familyId, postId, option, user) => closePlanPoll(db, familyId, postId, option, user, { publish, push });
 
   router.get(base, auth, member, (req, res) => {
     const ids = db.prepare('SELECT DISTINCT o.post_id FROM poll_options o JOIN posts p ON p.id = o.post_id WHERE p.family_id = ?')

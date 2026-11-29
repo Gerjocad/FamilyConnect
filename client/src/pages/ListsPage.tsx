@@ -1,3 +1,4 @@
+import { ShoppingTrip } from '../components/ShoppingTrip';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { EmptyState } from '../components/EmptyState';
@@ -201,6 +202,7 @@ function ListDetail({ list, items, onEdit }: {
         <span className="spacer" />
         {!list.is_default && canEdit(list) && <button className="icon-button" onClick={onEdit} aria-label="Liste bearbeiten"><Icon name="edit" size={18} /></button>}
       </header>
+      {shopping && <ShoppingTrip listId={list.id} />}
       <form onSubmit={add} className="quick-add">
         <input
           value={text}
