@@ -226,6 +226,37 @@ export function financeRouter(db, { auth, member, publish }) {
     res.status(204).end();
   });
 
+  // Jahresübersicht: 12 Monate ab `from` (JJJJ-MM) – Bedarf, Überweisungen, Haushaltsgeld, Abgehakt
+  router.get(`${base}/year`, auth, member, managers, (req, res) => {
+    const from = MONTH_RE.test(String(req.query.from)) ? String(req.query.from) : `${currentMonth().slice(0, 4)}-01`;
+    const people = participantsOf(db, req.familyId);
+    const all = db.prepare('SELECT * FROM finance_entries WHERE family_id = ?').all(req.familyId);
+    const settings = settingsOf(db, req.familyId);
+    const months = Array.from({ length: 12 }, (_, i) => shiftMonth(from, i));
+    const spent = new Map(db.prepare(
+      "SELECT substr(date, 1, 7) AS month, SUM(amount) AS total FROM finance_spending WHERE family_id = ? AND substr(date, 1, 7) BETWEEN ? AND ? GROUP BY 1"
+    ).all(req.familyId, months[0], months[11]).map((r) => [r.month, r.total]));
+    const checks = db.prepare('SELECT month, key, amount FROM finance_checks WHERE family_id = ? AND month BETWEEN ? AND ?').all(req.familyId, months[0], months[11]);
+    res.json({
+      people,
+      months: months.map((month) => {
+        const s = calculate(all, people, settings, month);
+        const budget = all.filter((e) => e.budget).reduce((a, e) => a + monthly(e, month), 0);
+        return {
+          month,
+          shared_expenses: s.shared_expenses,
+          shared_income: s.shared_income,
+          needed: s.needed,
+          transfers: Object.fromEntries(s.people.map((p) => [p.user_id, p.transfer])),
+          left: Object.fromEntries(s.people.map((p) => [p.user_id, p.left])),
+          budget,
+          spent: spent.get(month) ?? 0,
+          checks: checks.filter((c) => c.month === month).map(({ key, amount }) => ({ key, amount })),
+        };
+      }),
+    });
+  });
+
   // Haushaltsgeld: echte Einkäufe auf ein Budget buchen { entry_id, date: JJJJ-MM-TT, amount (Cent), note }
   router.post(`${base}/spending`, auth, member, managers, (req, res) => {
     const b = req.body ?? {};

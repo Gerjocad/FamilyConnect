@@ -166,5 +166,10 @@ describe('Finanzen: gültig ab, Abbuchung, gleich viel übrig, Haushaltsgeld', (
     await api(`${f}/checks`, { token: mama, method: 'PUT', body: { month: '2027-02', key: 'savings', done: false } });
     assert.equal((await api(`${f}?month=2027-02`, { token: mama })).data.checks.length, 1);
     assert.equal((await api(`${f}?month=2027-03`, { token: mama })).data.previous.month, '2027-02');
+    const { data: year } = await api(`${f}/year?from=2027-01`, { token: mama });
+    assert.equal(year.months.length, 12);
+    assert.deepEqual(year.months.slice(0, 4).map((m) => [m.month, m.spent, m.budget]), [['2027-01', 0, 60000], ['2027-02', 42000, 60000], ['2027-03', 5000, 60000], ['2027-04', 0, 60000]]);
+    assert.equal(year.months[3].needed, 110000 + 5000 + 60000, 'Miete neu + Kfz anteilig + Budget');
+    assert.deepEqual(year.months[1].checks.map((c) => c.key), [`transfer:${feb.people[0].id}`]);
   });
 });

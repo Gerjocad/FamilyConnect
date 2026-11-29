@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
+import { SpendingChart, YearOverview, useWide } from '../components/FinanceDesktop';
 import { useAsync } from '../components/useAsync';
 import {
   INTERVAL_LABELS, MONTH_NAMES, activeIn, dueIn, euro, monthName, parseEuro, perMonth, shiftMonth, thisMonth, useFinance,
@@ -35,20 +36,24 @@ export function FinancePage() {
   const [month, setMonth] = useState(thisMonth);
   const finance = useFinance(month);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // am PC: mehrspaltig, mit Jahresübersicht, Grafik und Export
+  const wide = useWide();
 
   if (!isManager) {
     return <div className="page narrow"><header className="page-header"><h1>Finanzen</h1></header><p className="muted">Die Finanzen sehen nur Eltern und Admins.</p></div>;
   }
   const { state } = finance;
   return (
-    <div className="page narrow finance-page">
+    <div className={`page finance-page ${wide ? 'wide' : 'narrow'}`}>
       <header className="page-header"><h1>Finanzen</h1></header>
       {finance.error && <p className="error">{finance.error}</p>}
+      {state && wide && <YearOverview month={month} onPick={setMonth} state={state} />}
       {state && (
-        <>
+        <div className="finance-grid">
           <TransferCard state={state} month={month} onMonth={setMonth} onSettings={finance.setSettings} onCheck={finance.setCheck} />
           <BudgetCard state={state} month={month} onAdd={finance.addSpending} onRemove={finance.removeSpending} onCheck={finance.setCheck} onEdit={setDraft} />
           <DueCard state={state} month={month} />
+          {wide && <SpendingChart state={state} month={month} />}
           <EntryGroupCard
             title="Gemeinsames Konto"
             icon="🏦"
@@ -82,7 +87,7 @@ export function FinancePage() {
               />
             );
           })}
-        </>
+        </div>
       )}
       {draft && state && (
         <EntryForm

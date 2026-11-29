@@ -31,6 +31,7 @@ import { commentKey, useEventComments } from '../eventComments';
 import { TaskRow, useTaskToggle } from './TasksPage';
 import { type CardId, visibleCards } from '../dashboardCards';
 import { SmartCard } from '../components/SmartCard';
+import { BudgetDashCard } from '../components/BudgetDashCard';
 import { DashboardEditor } from '../components/DashboardEditor';
 
 /** Ganze Karte antippbar; Häkchen und Abhak-Knöpfe darin funktionieren weiter für sich */
@@ -352,6 +353,7 @@ export function DashboardPage() {
       </>
     ),
     smart: <SmartCard />,
+    budget: <BudgetDashCard />,
   };
 
   return (

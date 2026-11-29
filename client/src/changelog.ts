@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.84',
+    date: '2026-11-29',
+    title: 'Haushaltsgeld auf der Übersicht, Finanzen am PC',
+    changes: [
+      'Übersicht: Karte „Haushaltsgeld“ – wie viel vom Budget noch übrig ist (mit „pro Tag“) und Einkauf direkt eintragen (nur Eltern)',
+      'Finanzen am PC: mehrspaltig, Jahresübersicht mit allen 12 Monaten, Grafik „Wofür geht das gemeinsame Geld drauf?“ und Export als Tabelle für Excel',
+    ],
+  },
+  {
     version: '1.83',
     date: '2026-11-29',
     title: 'Finanzen ausgebaut',

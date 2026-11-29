@@ -4,6 +4,7 @@ export const CARDS = [
   { id: 'locate', label: 'Wo bist du?', icon: '📍' },
   { id: 'where', label: 'Wo ist wer? (Orte)', icon: '🏠' },
   { id: 'calendar', label: 'Die nächsten 7 Tage', icon: '📅' },
+  { id: 'budget', label: 'Haushaltsgeld (nur Eltern)', icon: '🛒' },
   { id: 'polls', label: 'Familien-Umfrage', icon: '🗳️' },
   { id: 'tasks', label: 'Für dich zu tun', icon: '✅' },
   { id: 'habits', label: 'Gewohnheiten', icon: '🔁' },
