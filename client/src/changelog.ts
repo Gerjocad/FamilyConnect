@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.91',
+    date: '2026-12-01',
+    title: 'Finanzen: Übersicht ganz oben, eigene Budgets, klarere Begriffe',
+    changes: [
+      'Ganz oben für alle drei Konten: was kommt rein, was wird fest abgebucht, was wird überwiesen und was bleibt frei verfügbar',
+      'Eigene Budgets anlegen (z. B. Drogerie, Freizeit) – aufgebaut wie Lebensmittel, auch am Wanddisplay',
+      'Klarere Namen: 🤝 Teilen wir uns · 📌 Zahle ich allein – feste Kosten · 👤 Zahle ich allein – aus meinem freien Geld',
+    ],
+  },
+  {
     version: '1.90',
     date: '2026-12-01',
     title: 'Finanzen: klar, wovon was abgebucht wird',

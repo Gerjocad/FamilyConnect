@@ -63,7 +63,7 @@ export function YearOverview({ month, onPick, state }: { month: string; onPick(m
   const exportCsv = () => {
     const rows: (string | number)[][] = [
       ['Monat', 'Gemeinsame Ausgaben', 'Gemeinsame Einnahmen', 'Aufs gemeinsame Konto', ...data.people.flatMap((p) => [`Überweisung ${p.name}`, `überwiesen ${first(p.name)}`, `Bleibt ${p.name}`]),
-        'Haushaltsgeld Budget', 'Haushaltsgeld ausgegeben', 'Aufs Sparkonto', 'Sparkonto überwiesen'],
+        'Budgets geplant', 'Budgets ausgegeben', 'Aufs Sparkonto', 'Sparkonto überwiesen'],
       ...data.months.map((m) => [
         monthName(m.month), plain(m.shared_expenses), plain(m.shared_income), plain(m.needed),
         ...data.people.flatMap((p) => [plain(m.transfers[p.id] ?? 0), done(m, `transfer:${p.id}`) ? 'ja' : '', plain(m.left[p.id] ?? 0)]),
@@ -140,7 +140,7 @@ export function YearOverview({ month, onPick, state }: { month: string; onPick(m
             {hasBudget && (
               <>
                 <tr>
-                  <th scope="row">🛒 Haushaltsgeld ausgegeben</th>
+                  <th scope="row">🛒 Budgets ausgegeben</th>
                   {data.months.map((m) => <td key={m.month} className={`${m.month === month ? 'now' : ''} ${m.spent > m.budget ? 'negative' : ''}`}>{m.spent ? euro(m.spent) : '–'}</td>)}
                   <td>{euro(sum((m) => m.spent))}</td>
                 </tr>

@@ -221,7 +221,7 @@ textarea { resize: vertical; }
 .bottom-home.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 @media (min-width: 900px) {
-  .shell { display: grid; grid-template-columns: 240px 1fr; }
+  .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); }
   .topbar, .bottombar { display: none; }
   .content { padding: 28px 32px 48px; }
   .sidebar {
@@ -1526,3 +1526,24 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .form .treatment-option { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; }
 .form .treatment-option input[type="radio"] { width: auto; flex-shrink: 0; margin: 4px 0 0; accent-color: var(--accent); }
 .finance-title .treatment-badge, .finance-title .private-badge { align-self: flex-start; margin: 2px 0 0; }
+
+/* Finanzen: Übersicht ganz oben */
+.overview-card .month-switch { display: flex; align-items: center; gap: 4px; }
+.overview-cols { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 700px) { .overview-cols { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+.overview-col { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; }
+.overview-col.shared { background: var(--accent-soft); }
+.overview-col h3 { margin: 0 0 2px; display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+.overview-row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.overview-row span { display: flex; flex-direction: column; font-size: 0.9rem; }
+.overview-row small { font-size: 0.72rem; }
+.overview-row b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.overview-row b.in { color: var(--success); }
+.overview-row b.out { color: var(--text); }
+.overview-free { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--border); padding-top: 6px; margin-top: 2px; }
+.overview-free strong { font-size: 1.25rem; color: var(--accent-strong); font-variant-numeric: tabular-nums; }
+.finance-page.wide .overview-card { margin-bottom: 16px; }
+/* breite Inhalte (Jahrestabelle) dürfen die Seite nicht breiter machen */
+.finance-page { min-width: 0; }
+.finance-page .card { min-width: 0; max-width: 100%; }
+.year-scroll { max-width: 100%; }
