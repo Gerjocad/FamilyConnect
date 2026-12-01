@@ -1511,3 +1511,18 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .usage-bar { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .usage-label { width: 110px; flex-shrink: 0; }
 .morning-settings .row, .dinner-settings .row { flex-wrap: wrap; }
+.treatment { display: flex; flex-direction: column; gap: 6px; }
+.treatment-option { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.treatment-option.on { border-color: var(--accent); background: var(--accent-soft); }
+.treatment-option span { display: flex; flex-direction: column; }
+.treatment-option input { margin-top: 3px; }
+.treatment-badge { margin-left: 6px; font-weight: 600; }
+.treatment-badge.t-family { background: rgba(47, 158, 68, 0.15); color: var(--success); }
+.treatment-badge.t-fixed { background: rgba(25, 113, 194, 0.12); color: #1971c2; }
+.finance-breakdown { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.finance-breakdown b { font-variant-numeric: tabular-nums; }
+.finance-free { margin-top: 4px; font-size: 1rem; }
+.transfer-back { color: var(--success); font-size: 0.9rem; font-weight: 700; }
+.form .treatment-option { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; }
+.form .treatment-option input[type="radio"] { width: auto; flex-shrink: 0; margin: 4px 0 0; accent-color: var(--accent); }
+.finance-title .treatment-badge, .finance-title .private-badge { align-self: flex-start; margin: 2px 0 0; }

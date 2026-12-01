@@ -5,8 +5,8 @@ import { Modal } from '../components/Modal';
 import { SpendingChart, YearOverview, useWide } from '../components/FinanceDesktop';
 import { useAsync } from '../components/useAsync';
 import {
-  INTERVAL_LABELS, MONTH_NAMES, activeIn, dueIn, euro, monthName, parseEuro, perMonth, shiftMonth, thisMonth, useFinance,
-  type FinanceEntry, type FinanceInterval, type FinanceKind, type FinanceMode, type FinanceState,
+  INTERVAL_LABELS, MONTH_NAMES, TREATMENT_LABELS, activeIn, dueIn, euro, monthName, parseEuro, perMonth, shiftMonth, thisMonth, useFinance,
+  type FinanceEntry, type FinanceInterval, type FinanceKind, type FinanceMode, type FinanceState, type Treatment,
 } from '../finance';
 import { usePermissions } from '../permissions';
 import { useFamily } from '../session';
@@ -64,7 +64,12 @@ export function FinancePage() {
               { kind: 'income', label: 'Einnahmen aufs gemeinsame Konto (z. B. Kindergeld)' },
             ]}
             month={month}
-            footer={<>Muss im {SHORT_MONTH(month)} drauf: <strong>{euro(state.summary.needed)}</strong></>}
+            footer={<>
+              Muss im {SHORT_MONTH(month)} drauf: <strong>{euro(state.summary.needed)}</strong>
+              {state.summary.family !== state.summary.needed && (
+                <small className="muted"><br />Familienkosten insgesamt {euro(state.summary.family)} – davon {euro(state.summary.family - state.summary.needed)} privat bezahlt (🏠)</small>
+              )}
+            </>}
             onEdit={setDraft}
           />
           {state.people.map((p) => {
@@ -79,10 +84,19 @@ export function FinancePage() {
                 month={month}
                 groups={[
                   { kind: 'income', label: 'Einkommen (netto)' },
-                  { kind: 'expense', label: 'Eigene Ausgaben' },
+                  { kind: 'expense', label: 'Ausgaben vom eigenen Konto' },
                   { kind: 'adjustment', label: 'Manuell aufs gemeinsame Konto (+ mehr / − weniger)' },
                 ]}
-                footer={s && <>Bleibt im {monthName(month).split(' ')[0]} nach Ausgaben und Überweisung: <strong className={s.left < 0 ? 'negative' : ''}>{euro(s.left)}</strong></>}
+                footer={s && (
+                  <span className="finance-breakdown">
+                    <span>Einkommen <b>{euro(s.income)}</b></span>
+                    {s.fixed > 0 && <span>− 📌 fest verplant <b>{euro(s.fixed)}</b></span>}
+                    {s.expenses > 0 && <span>− 👤 private Ausgaben <b>{euro(s.expenses)}</b></span>}
+                    <span>− 🏠 Anteil Familienkosten <b>{euro(s.part)}</b>{s.family_paid > 0 && <small className="muted"> (davon {euro(s.family_paid)} selbst bezahlt)</small>}</span>
+                    {s.adjustments !== 0 && <span>{s.adjustments > 0 ? '−' : '+'} manuell <b>{euro(Math.abs(s.adjustments))}</b></span>}
+                    <span className="finance-free">= frei verfügbar im {SHORT_MONTH(month)} <strong className={s.left < 0 ? 'negative' : ''}>{euro(s.left)}</strong></span>
+                  </span>
+                )}
                 onEdit={setDraft}
               />
             );
@@ -155,7 +169,8 @@ function TransferCard({ state, month, onMonth, onSettings, onCheck }: {
               <div className="transfer-main">
                 <strong>{m?.name.split(' ')[0]}</strong>
                 <small className="muted">
-                  {(Math.round(p.share * 1000) / 10).toLocaleString('de-DE')} % = {euro(p.part)}
+                  {(Math.round(p.share * 1000) / 10).toLocaleString('de-DE')} % der Familienkosten = {euro(p.part)}
+                  {p.family_paid > 0 && <> − {euro(p.family_paid)} zahlt {m?.name.split(' ')[0]} selbst</>}
                   {p.adjustments !== 0 && <> {p.adjustments > 0 ? '+' : '−'} {euro(Math.abs(p.adjustments))} manuell</>}
                 </small>
                 {settings.mode === 'custom' && (
@@ -165,7 +180,7 @@ function TransferCard({ state, month, onMonth, onSettings, onCheck }: {
                 )}
               </div>
               <span className="transfer-side">
-                <span className="transfer-amount">{euro(p.transfer)}</span>
+                <span className="transfer-amount">{p.transfer >= 0 ? euro(p.transfer) : <small className="transfer-back">bekommt {euro(-p.transfer)} zurück</small>}</span>
                 {before !== undefined && before !== p.transfer && (
                   <small className="transfer-change">vorher {euro(before)} – Dauerauftrag anpassen</small>
                 )}
@@ -233,7 +248,8 @@ function EntryGroupCard({ title, icon, personId, state, owner, month, groups, fo
                 <li key={e.id}>
                   <button type="button" className="finance-row" onClick={() => onEdit({ entry: e, owner_id: owner, kind: g.kind })}>
                     <span className="finance-title">
-                      {e.title}{e.private && <span className="badge private-badge">🔒 privat</span>}{e.budget && <span className="badge private-badge">🛒 Haushaltsgeld</span>}
+                      {e.title}{e.private && <span className="badge private-badge">🔒 nur ich</span>}
+                      {e.owner_id !== null && e.kind === 'expense' && <span className={`badge treatment-badge t-${e.treatment}`}>{TREATMENT_LABELS[e.treatment ?? 'personal'].icon} {TREATMENT_LABELS[e.treatment ?? 'personal'].label}</span>}{e.budget && <span className="badge private-badge">🛒 Haushaltsgeld</span>}
                       {e.interval === 'once' && <small className="muted">einmalig im {monthName(e.month!)}</small>}
                       {e.interval !== 'monthly' && e.interval !== 'once' && (
                         <small className="muted">{euro(e.amount)} {INTERVAL_LABELS[e.interval]}{e.due_month ? `, abgebucht im ${MONTH_NAMES[e.due_month - 1]}` : ''}</small>
@@ -296,6 +312,7 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
   const [payMonth, setPayMonth] = useState(entry?.month ?? shownMonth);
   const [dueMonth, setDueMonth] = useState(entry?.due_month ?? Number(shownMonth.slice(5)));
   const [priv, setPriv] = useState(entry?.private ?? false);
+  const [treatment, setTreatment] = useState<Treatment>(entry?.treatment ?? 'personal');
   const [budget, setBudget] = useState(entry?.budget ?? false);
   const [rates, setRates] = useState<{ date: string; amount: string }[]>(
     entry?.schedule?.map((p) => ({ date: p.date, amount: (p.amount / 100).toFixed(2).replace('.', ',') })) ?? [{ date: `${shownMonth}-01`, amount: '' }],
@@ -323,7 +340,8 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
         owner_id: owner, kind, title, amount: (minus ? -1 : 1) * Math.abs(cents), interval,
         month: interval === 'once' ? payMonth : null,
         due_month: periodic ? dueMonth : null,
-        private: priv,
+        private: priv && treatment !== 'family',
+        treatment: owner !== null && kind === 'expense' ? treatment : 'personal',
         budget: owner === null && kind === 'expense' && interval === 'monthly' && budget,
         valid_until: until || null,
         schedule: interval === 'plan' ? planRates.map((x) => ({ date: x.date, amount: x.amount! })) : null,
@@ -347,9 +365,9 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
           <input value={title} onChange={(e) => setTitle(e.target.value)} list="finance-suggestions" required maxLength={100} autoFocus={!entry} />
           <datalist id="finance-suggestions">{suggestions.map((x) => <option key={x} value={x} />)}</datalist>
         </label>
-        {isAdmin && entry && (
+        {((!entry && kind !== 'adjustment') || (entry && isAdmin)) && (
           <label>
-            Konto
+            {kind === 'expense' ? 'Abgebucht von' : kind === 'income' ? 'Geht ein auf' : 'Konto'}
             <select value={owner ?? ''} onChange={(e) => setOwner(e.target.value === '' ? null : Number(e.target.value))}>
               {kind !== 'adjustment' && <option value="">🏦 Gemeinsames Konto</option>}
               {state.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -406,9 +424,20 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
             <input type="checkbox" checked={budget} onChange={(e) => setBudget(e.target.checked)} /> Haushaltsgeld: Einkäufe im Monat eintragen – was übrig bleibt, kommt aufs Sparkonto
           </label>
         )}
-        {kind === 'expense' && owner === user.id && (
+        {kind === 'expense' && owner !== null && (
+          <fieldset className="plain-fieldset treatment">
+            <legend>Wie zählt die Ausgabe?</legend>
+            {(['family', 'fixed', 'personal'] as Treatment[]).map((t) => (
+              <label key={t} className={`treatment-option ${treatment === t ? 'on' : ''}`}>
+                <input type="radio" name="treatment" checked={treatment === t} onChange={() => setTreatment(t)} />
+                <span><b>{TREATMENT_LABELS[t].icon} {TREATMENT_LABELS[t].label}</b><small className="muted">{TREATMENT_LABELS[t].hint}</small></span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {kind === 'expense' && owner === user.id && treatment !== 'family' && (
           <label className="checkbox">
-            <input type="checkbox" checked={priv} onChange={(e) => setPriv(e.target.checked)} /> Privat – nur ich sehe diese Ausgabe (zählt trotzdem bei „Nach Rest“)
+            <input type="checkbox" checked={priv} onChange={(e) => setPriv(e.target.checked)} /> Nur ich sehe diese Ausgabe (zählt trotzdem in der Berechnung)
           </label>
         )}
 

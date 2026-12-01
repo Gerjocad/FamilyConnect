@@ -76,32 +76,53 @@ const settingsOf = (db, familyId) => {
  * Wer zahlt wie viel aufs gemeinsame Konto (alles pro Monat, in Cent).
  * needed = gemeinsame Ausgaben − gemeinsame Einnahmen; aufgeteilt nach Anteil, danach die manuellen Beträge.
  */
+/** Ausgaben von einem privaten Konto: wie zählen sie? */
+export const TREATMENTS = ['personal', 'fixed', 'family'];
+
+/**
+ * Wer zahlt wie viel aufs gemeinsame Konto (alles pro Monat, in Cent).
+ * Familienkosten = Ausgaben des gemeinsamen Kontos − dessen Einnahmen + Familienkosten, die jemand privat zahlt.
+ * Aufgeteilt nach dem gewählten Schlüssel; wer Familienkosten schon selbst zahlt, überweist entsprechend weniger.
+ * Ausgaben vom privaten Konto zählen je nach `treatment`:
+ *   family   – Familienkosten (werden geteilt, dem Zahler angerechnet)
+ *   fixed    – eigene Fixkosten (vorab vom Einkommen abgezogen, „fest verplant“)
+ *   personal – private Ausgabe (geht vom frei Verfügbaren ab)
+ */
 export function calculate(entries, people, settings, month = currentMonth()) {
   const sum = (list) => list.reduce((a, e) => a + monthly(e, month), 0);
+  const treatment = (e) => (TREATMENTS.includes(e.treatment) ? e.treatment : 'personal');
   const shared = entries.filter((e) => e.owner_id === null);
   const sharedExpenses = sum(shared.filter((e) => e.kind === 'expense'));
   const sharedIncome = sum(shared.filter((e) => e.kind === 'income'));
   const needed = Math.max(0, sharedExpenses - sharedIncome);
   const rows = people.map((p) => {
     const own = entries.filter((e) => e.owner_id === p.id);
-    const income = sum(own.filter((e) => e.kind === 'income'));
-    const expenses = sum(own.filter((e) => e.kind === 'expense'));
-    const adjustments = sum(own.filter((e) => e.kind === 'adjustment'));
-    return { user_id: p.id, income, expenses, adjustments };
+    const ownExpenses = own.filter((e) => e.kind === 'expense');
+    return {
+      user_id: p.id,
+      income: sum(own.filter((e) => e.kind === 'income')),
+      // private Ausgaben (vom frei Verfügbaren)
+      expenses: sum(ownExpenses.filter((e) => treatment(e) === 'personal')),
+      fixed: sum(ownExpenses.filter((e) => treatment(e) === 'fixed')),
+      family_paid: sum(ownExpenses.filter((e) => treatment(e) === 'family')),
+      adjustments: sum(own.filter((e) => e.kind === 'adjustment')),
+    };
   });
+  // alle Familienkosten zusammen (gemeinsames Konto + privat bezahlte)
+  const family = Math.max(0, sharedExpenses - sharedIncome + rows.reduce((a, r) => a + r.family_paid, 0));
   const basis = (r) => {
     if (settings.mode === 'custom') return Math.max(0, Number(settings.shares[r.user_id]) || 0);
-    if (settings.mode === 'remaining') return Math.max(0, r.income - r.expenses);
-    return Math.max(0, r.income);
+    if (settings.mode === 'remaining') return Math.max(0, r.income - r.fixed - r.expenses);
+    return Math.max(0, r.income - r.fixed);
   };
   let shareOf;
   if (settings.mode === 'equal_left') {
-    // Jeder behält nach eigenen Ausgaben und Überweisung gleich viel übrig. Wer schon darunter liegt, zahlt nichts.
-    const rest = (r) => r.income - r.expenses - r.adjustments;
+    // Jeder behält nach eigenen Ausgaben und seinem Anteil gleich viel übrig. Wer schon darunter liegt, zahlt nichts.
+    const rest = (r) => r.income - r.fixed - r.expenses - r.adjustments;
     let active = rows.slice();
     let level = 0;
     for (let round = 0; round < rows.length; round++) {
-      level = (active.reduce((a, r) => a + rest(r), 0) - needed) / Math.max(1, active.length);
+      level = (active.reduce((a, r) => a + rest(r), 0) - family) / Math.max(1, active.length);
       const next = active.filter((r) => rest(r) - level > 0);
       if (next.length === active.length || next.length === 0) break;
       active = next;
@@ -117,12 +138,13 @@ export function calculate(entries, people, settings, month = currentMonth()) {
   let assigned = 0;
   const result = rows.map((r, i) => {
     // Rundungsrest bekommt die letzte Person, damit die Summe genau stimmt
-    const part = i === rows.length - 1 ? needed - assigned : Math.round(needed * shareOf(r));
+    const part = i === rows.length - 1 ? family - assigned : Math.round(family * shareOf(r));
     assigned += part;
-    const transfer = part + r.adjustments;
-    return { ...r, share: shareOf(r), part, transfer, left: r.income - r.expenses - transfer };
+    // was schon privat für die Familie bezahlt wird, muss nicht mehr überwiesen werden (negativ = bekommt zurück)
+    const transfer = part - r.family_paid + r.adjustments;
+    return { ...r, share: shareOf(r), part, transfer, left: r.income - r.fixed - r.expenses - part - r.adjustments };
   });
-  return { month, shared_expenses: sharedExpenses, shared_income: sharedIncome, needed, people: result };
+  return { month, shared_expenses: sharedExpenses, shared_income: sharedIncome, needed, family, people: result };
 }
 
 export function financeRouter(db, { auth, member, publish }) {
@@ -130,7 +152,7 @@ export function financeRouter(db, { auth, member, publish }) {
   const base = '/api/families/:familyId/finance';
   const managers = (req, res, next) => (isManager(req.role) ? next() : res.status(403).json({ error: 'Finanzen sehen nur Eltern und Admins' }));
   const serialize = (e) => ({ ...e, private: Boolean(e.private), budget: Boolean(e.budget), schedule: e.schedule ? scheduleOf(e) : null });
-  const COLS = ['owner_id', 'kind', 'title', 'amount', 'interval', 'month', 'category', 'private', 'valid_from', 'valid_until', 'due_month', 'budget', 'schedule'];
+  const COLS = ['owner_id', 'kind', 'title', 'amount', 'interval', 'month', 'category', 'private', 'valid_from', 'valid_until', 'due_month', 'budget', 'schedule', 'treatment'];
   const insertEntry = (familyId, row, by) => db.prepare(
     `INSERT INTO finance_entries (family_id, ${COLS.join(', ')}, created_by) VALUES (?, ${COLS.map(() => '?').join(', ')}, ?)`
   ).run(familyId, ...COLS.map((c) => row[c]), by).lastInsertRowid;
@@ -165,7 +187,8 @@ export function financeRouter(db, { auth, member, publish }) {
     const month = b.interval === 'once' ? b.month : null;
     if (b.interval === 'once' && !(typeof month === 'string' && MONTH_RE.test(month))) return { error: 'Bitte den Monat der Zahlung angeben' };
     // Privat geht nur bei eigenen Ausgaben (Einkommen braucht die Berechnung sichtbar)
-    const priv = Boolean(b.private) && b.kind === 'expense' && owner !== null && owner === req.user.id;
+    // Familienkosten müssen alle sehen (sie werden geteilt)
+    const priv = Boolean(b.private) && b.kind === 'expense' && owner !== null && owner === req.user.id && b.treatment !== 'family';
     const category = typeof b.category === 'string' ? b.category.trim().slice(0, 50) : '';
     const validFrom = b.valid_from || null;
     const validUntil = b.valid_until || null;
@@ -179,9 +202,12 @@ export function financeRouter(db, { auth, member, publish }) {
     }
     // Haushaltsgeld (Budget mit echten Einkäufen) nur bei monatlichen Ausgaben des gemeinsamen Kontos
     const budget = Boolean(b.budget) && b.kind === 'expense' && owner === null && b.interval === 'monthly';
+    // Ausgaben vom privaten Konto: Familienkosten, eigene Fixkosten oder private Ausgabe
+    const treatment = b.kind === 'expense' && owner !== null ? (b.treatment ?? 'personal') : 'personal';
+    if (!TREATMENTS.includes(treatment)) return { error: 'Bitte auswählen, wie die Ausgabe zählt' };
     const plan = b.interval === 'plan';
     return { row: { owner_id: owner, kind: b.kind, title, amount, interval: b.interval, month, category, private: priv ? 1 : 0,
-      valid_from: plan ? null : validFrom, valid_until: plan ? null : validUntil, due_month: due, budget: budget ? 1 : 0, schedule } };
+      valid_from: plan ? null : validFrom, valid_until: plan ? null : validUntil, due_month: due, budget: budget ? 1 : 0, schedule, treatment } };
   };
 
   const find = (req) => {

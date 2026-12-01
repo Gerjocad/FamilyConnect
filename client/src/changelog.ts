@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.90',
+    date: '2026-12-01',
+    title: 'Finanzen: klar, wovon was abgebucht wird',
+    changes: [
+      'Beim Anlegen: „Abgebucht von“ gemeinsames oder privates Konto',
+      'Ausgaben vom privaten Konto zählen wählbar als 🏠 Familienkosten (werden geteilt, wer sie selbst zahlt, überweist weniger), 📌 eigene Fixkosten (z. B. Altersvorsorge – vorab abgezogen) oder 👤 private Ausgabe',
+      'Bei jeder Person: Einkommen − fest verplant − private Ausgaben − Anteil Familienkosten = frei verfügbar',
+    ],
+  },
+  {
     version: '1.89',
     date: '2026-12-01',
     title: 'Finanzen: Einträge verschieben',

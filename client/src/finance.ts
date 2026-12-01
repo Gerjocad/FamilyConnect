@@ -32,7 +32,15 @@ export interface FinanceEntry {
   budget: boolean;
   /** Raten (interval 'plan'): jede Rate zählt in ihrem Monat */
   schedule: Installment[] | null;
+  /** Ausgabe vom privaten Konto: personal (vom frei Verfügbaren) | fixed (eigene Fixkosten) | family (Familienkosten) */
+  treatment: Treatment;
 }
+export type Treatment = 'personal' | 'fixed' | 'family';
+export const TREATMENT_LABELS: Record<Treatment, { icon: string; label: string; hint: string }> = {
+  family: { icon: '🏠', label: 'Familienkosten', hint: 'wird wie die Miete geteilt – wer sie privat zahlt, überweist weniger aufs gemeinsame Konto' },
+  fixed: { icon: '📌', label: 'Eigene Fixkosten', hint: 'z. B. Altersvorsorge – vor der Aufteilung vom eigenen Einkommen abgezogen, „fest verplant“' },
+  personal: { icon: '👤', label: 'Private Ausgabe', hint: 'geht vom frei Verfügbaren ab' },
+};
 export interface Installment { date: string; amount: number }
 
 export interface FinanceSpending { id: number; entry_id: number; date: string; amount: number; note: string; created_by: number | null }
@@ -45,7 +53,9 @@ export interface FinanceSummary {
   shared_income: number;
   /** was monatlich aufs gemeinsame Konto muss */
   needed: number;
-  people: { user_id: number; income: number; expenses: number; adjustments: number; share: number; part: number; transfer: number; left: number }[];
+  /** alle Familienkosten (gemeinsames Konto + privat bezahlte) */
+  family: number;
+  people: { user_id: number; income: number; expenses: number; fixed: number; family_paid: number; adjustments: number; share: number; part: number; transfer: number; left: number }[];
 }
 
 export interface FinanceState {

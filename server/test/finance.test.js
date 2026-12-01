@@ -228,3 +228,38 @@ describe('Finanzen: verschieben', () => {
     assert.equal(await shared('2027-03'), 3000, 'ab März gemeinsam');
   });
 });
+
+describe('Finanzen: wie zählt eine Ausgabe vom privaten Konto', () => {
+  const people = [{ id: 1 }, { id: 2 }];
+  const base = [
+    { owner_id: null, kind: 'expense', amount: 120000, interval: 'monthly' },
+    { owner_id: 1, kind: 'income', amount: 300000, interval: 'monthly' },
+    { owner_id: 2, kind: 'income', amount: 200000, interval: 'monthly' },
+  ];
+  const vorsorge = (treatment) => [...base, { owner_id: 1, kind: 'expense', amount: 20000, interval: 'monthly', treatment }];
+  const pick = (r) => r.people.map((p) => [p.part, p.transfer, p.left]);
+
+  test('Familienkosten: werden geteilt, Cem überweist weniger', () => {
+    const r = calculate(vorsorge('family'), people, { mode: 'income', shares: {} });
+    assert.equal(r.family, 140000);
+    assert.equal(r.needed, 120000, 'aufs gemeinsame Konto muss weiter nur die Miete');
+    assert.deepEqual(pick(r), [[84000, 64000, 216000], [56000, 56000, 144000]]);
+    assert.equal(r.people[0].transfer + r.people[1].transfer, r.needed);
+  });
+
+  test('eigene Fixkosten: vorab vom Einkommen abgezogen, nicht frei verfügbar', () => {
+    const r = calculate(vorsorge('fixed'), people, { mode: 'income', shares: {} });
+    assert.deepEqual(pick(r), [[70000, 70000, 210000], [50000, 50000, 150000]]);
+    assert.equal(r.people[0].fixed, 20000);
+  });
+
+  test('private Ausgabe: wie bisher', () => {
+    const r = calculate(vorsorge('personal'), people, { mode: 'income', shares: {} });
+    assert.deepEqual(pick(r), [[72000, 72000, 208000], [48000, 48000, 152000]]);
+  });
+
+  test('wer mehr Familienkosten privat zahlt als sein Anteil, bekommt zurück', () => {
+    const r = calculate([...base.slice(1), { owner_id: 1, kind: 'expense', amount: 100000, interval: 'monthly', treatment: 'family' }], people, { mode: 'income', shares: {} });
+    assert.deepEqual(r.people.map((p) => p.transfer), [-40000, 40000]);
+  });
+});

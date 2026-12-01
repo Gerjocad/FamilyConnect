@@ -165,6 +165,8 @@ const ADDED_COLUMNS = [
   ['finance_entries', 'budget', 'INTEGER NOT NULL DEFAULT 0'],
   // Raten: [{ date, amount }] als JSON (interval 'plan')
   ['finance_entries', 'schedule', 'TEXT'],
+  // Ausgabe vom privaten Konto: personal (vom frei Verfügbaren) | fixed (eigene Fixkosten, vorab) | family (Familienkosten, wird geteilt)
+  ['finance_entries', 'treatment', "TEXT NOT NULL DEFAULT 'personal'"],
   ['events', 'cancelled_dates', "TEXT NOT NULL DEFAULT '[]'"],
   // Aus einer Kalenderdatei (.ics) importiert: Name des Kalenders und UID des Termins (für erneuten Import)
   ['events', 'source', "TEXT NOT NULL DEFAULT ''"],
