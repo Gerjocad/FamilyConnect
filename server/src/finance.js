@@ -216,6 +216,10 @@ export function financeRouter(db, { auth, member, publish }) {
   router.patch(`${base}/entries/:id`, auth, member, managers, (req, res) => {
     const existing = find(req);
     if (!existing) return res.status(404).json({ error: 'Nicht gefunden' });
+    // Auf ein anderes Konto verschieben (z. B. von Cem aufs gemeinsame Konto) dürfen nur Admins
+    if (req.body?.owner_id !== undefined && (req.body.owner_id ?? null) !== existing.owner_id && req.role !== 'admin') {
+      return res.status(403).json({ error: 'Nur Admins können Einträge auf ein anderes Konto verschieben' });
+    }
     const from = req.body?.from_month;
     if (from !== undefined && from !== null && !MONTH_RE.test(String(from))) return res.status(400).json({ error: 'Ungültiger Monat' });
     // „Ab Monat X ändern“: alter Eintrag endet im Vormonat, ab X gilt ein neuer (frühere Monate bleiben richtig)

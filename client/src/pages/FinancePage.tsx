@@ -284,7 +284,11 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
   onClose(): void;
 }) {
   const { user } = useFamily();
-  const { entry, owner_id: owner, kind } = draft;
+  const { isAdmin } = usePermissions();
+  const { entry, kind } = draft;
+  // Admins können Einträge auf ein anderes Konto verschieben (z. B. aufs gemeinsame Konto)
+  const [owner, setOwner] = useState<number | null>(draft.owner_id);
+  const moved = Boolean(entry && owner !== entry.owner_id);
   const [title, setTitle] = useState(entry?.title ?? '');
   const [amount, setAmount] = useState(entry ? (Math.abs(entry.amount) / 100).toFixed(2).replace('.', ',') : '');
   const [minus, setMinus] = useState(Boolean(entry && entry.amount < 0));
@@ -304,7 +308,8 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
   const planRates = rates.map((x) => ({ date: x.date, amount: parseEuro(x.amount) }));
   const planOk = planRates.length > 0 && planRates.every((x) => x.date && x.amount !== null && x.amount > 0);
   const cents = interval === 'plan' ? (planOk ? planRates.reduce((a, x) => a + (x.amount ?? 0), 0) : null) : parseEuro(amount);
-  const whose = owner === null ? 'gemeinsames Konto' : state.people.find((p) => p.id === owner)?.name.split(' ')[0];
+  const whose = draft.owner_id === null ? 'gemeinsames Konto' : state.people.find((p) => p.id === draft.owner_id)?.name.split(' ')[0];
+  const accountName = (id: number | null) => (id === null ? 'Gemeinsames Konto' : state.people.find((p) => p.id === id)?.name ?? '');
   const suggestions = SUGGESTIONS[owner === null ? `shared_${kind}` : kind] ?? [];
   const periodic = interval === 'quarterly' || interval === 'halfyearly' || interval === 'yearly';
   // Änderung ab einem späteren Monat als dem Beginn → alter Betrag bleibt für die Monate davor
@@ -342,6 +347,21 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
           <input value={title} onChange={(e) => setTitle(e.target.value)} list="finance-suggestions" required maxLength={100} autoFocus={!entry} />
           <datalist id="finance-suggestions">{suggestions.map((x) => <option key={x} value={x} />)}</datalist>
         </label>
+        {isAdmin && entry && (
+          <label>
+            Konto
+            <select value={owner ?? ''} onChange={(e) => setOwner(e.target.value === '' ? null : Number(e.target.value))}>
+              {kind !== 'adjustment' && <option value="">🏦 Gemeinsames Konto</option>}
+              {state.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        )}
+        {moved && (
+          <p className="hint">
+            Wird von „{accountName(entry!.owner_id)}“ nach „{accountName(owner)}“ verschoben
+            {entry!.interval !== 'once' && entry!.interval !== 'plan' ? ` – ab ${monthName(from)} (bei „Änderung gilt ab“ einstellbar; die Monate davor bleiben beim alten Konto)` : ''}.
+          </p>
+        )}
         {kind === 'adjustment' && (
           <div className="segmented">
             <button type="button" className={!minus ? 'active' : ''} onClick={() => setMinus(false)}>+ zahlt mehr</button>

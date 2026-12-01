@@ -208,3 +208,23 @@ describe('Finanzen: Raten', () => {
     assert.deepEqual([await exp('2026-11'), await exp('2026-12'), await exp('2027-01'), await exp('2027-02'), await exp('2027-03')], [0, 4600, 4600, 2300, 0]);
   });
 });
+
+describe('Finanzen: verschieben', () => {
+  test('nur Admins verschieben Einträge auf ein anderes Konto, auf Wunsch ab einem Monat', async () => {
+    const reg = async (name) => (await api('/auth/register', { method: 'POST', body: { name, email: `${name}@geld5.test`, password: 'geheim123' } })).data.token;
+    const admin = await reg('Admin');
+    const parent = await reg('Elternteil');
+    const { data: fam } = await api('/families', { token: admin, method: 'POST', body: { name: 'F' } });
+    const { data: joined } = await api('/families/join', { token: parent, method: 'POST', body: { code: fam.invite_code } });
+    const pid = joined.members.find((m) => m.name === 'Elternteil').id;
+    await api(`/families/${fam.id}/members/${pid}`, { token: admin, method: 'PATCH', body: { role: 'parent' } });
+    const f = `/families/${fam.id}/finance`;
+    const { data: phone } = await api(`${f}/entries`, { token: parent, method: 'POST', body: { owner_id: pid, kind: 'expense', title: 'Handyvertrag', amount: 3000, interval: 'monthly', valid_from: '2027-01' } });
+    assert.equal((await api(`${f}/entries/${phone.id}`, { token: parent, method: 'PATCH', body: { owner_id: null } })).status, 403);
+    const { data: moved } = await api(`${f}/entries/${phone.id}`, { token: admin, method: 'PATCH', body: { owner_id: null, from_month: '2027-03' } });
+    assert.equal(moved.owner_id, null);
+    const shared = async (m) => (await api(`${f}?month=${m}`, { token: admin })).data.summary.shared_expenses;
+    assert.equal(await shared('2027-02'), 0, 'Februar noch privat');
+    assert.equal(await shared('2027-03'), 3000, 'ab März gemeinsam');
+  });
+});

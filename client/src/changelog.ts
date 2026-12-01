@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.89',
+    date: '2026-12-01',
+    title: 'Finanzen: Einträge verschieben',
+    changes: [
+      'Admins können Einnahmen und Ausgaben auf ein anderes Konto verschieben, z. B. vom eigenen aufs gemeinsame Konto – auf Wunsch erst ab einem bestimmten Monat',
+    ],
+  },
+  {
     version: '1.88',
     date: '2026-11-29',
     title: 'Morgen-Nachricht, Ich gehe einkaufen, Abendessen-Umfrage',
