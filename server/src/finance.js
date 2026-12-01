@@ -69,7 +69,8 @@ const participantsOf = (db, familyId) => db.prepare(
 
 const settingsOf = (db, familyId) => {
   const row = db.prepare('SELECT mode, shares FROM finance_settings WHERE family_id = ?').get(familyId);
-  return { mode: row?.mode ?? 'income', shares: JSON.parse(row?.shares ?? '{}') };
+  // Aufteilung ist immer „Gleich viel übrig“ (Entscheidung 01.12.2026); andere Arten nur noch für Tests/Altbestand
+  return { mode: row?.mode ?? 'equal_left', shares: JSON.parse(row?.shares ?? '{}') };
 };
 
 /**
@@ -203,8 +204,9 @@ export function financeRouter(db, { auth, member, publish }) {
     // Haushaltsgeld (Budget mit echten Einkäufen) nur bei monatlichen Ausgaben des gemeinsamen Kontos
     const budget = Boolean(b.budget) && b.kind === 'expense' && owner === null && b.interval === 'monthly';
     // Ausgaben vom privaten Konto: Familienkosten, eigene Fixkosten oder private Ausgabe
+    // Auswahl: „Teilen wir uns“ (family) oder „Zahle ich allein“ (personal)
     const treatment = b.kind === 'expense' && owner !== null ? (b.treatment ?? 'personal') : 'personal';
-    if (!TREATMENTS.includes(treatment)) return { error: 'Bitte auswählen, wie die Ausgabe zählt' };
+    if (treatment !== 'family' && treatment !== 'personal') return { error: 'Bitte auswählen, wie die Ausgabe zählt' };
     const plan = b.interval === 'plan';
     return { row: { owner_id: owner, kind: b.kind, title, amount, interval: b.interval, month, category, private: priv ? 1 : 0,
       valid_from: plan ? null : validFrom, valid_until: plan ? null : validUntil, due_month: due, budget: budget ? 1 : 0, schedule, treatment } };

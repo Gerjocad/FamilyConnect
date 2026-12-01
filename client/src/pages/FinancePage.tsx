@@ -6,18 +6,11 @@ import { SpendingChart, YearOverview, useWide } from '../components/FinanceDeskt
 import { useAsync } from '../components/useAsync';
 import {
   INTERVAL_LABELS, MONTH_NAMES, TREATMENT_LABELS, activeIn, dueIn, euro, monthName, parseEuro, perMonth, shiftMonth, thisMonth, useFinance,
-  type FinanceEntry, type FinanceInterval, type FinanceKind, type FinanceMode, type FinanceState, type Treatment,
+  type FinanceEntry, type FinanceInterval, type FinanceKind, type FinanceState, type Treatment,
 } from '../finance';
 import { usePermissions } from '../permissions';
 import { useFamily } from '../session';
 
-const MODE_LABELS: Record<FinanceMode, string> = { income: 'Nach Einkommen', remaining: 'Nach Rest', equal_left: 'Gleich viel übrig', custom: 'Eigene %' };
-const MODE_HINTS: Record<FinanceMode, string> = {
-  income: 'Jeder zahlt im Verhältnis seines Einkommens.',
-  remaining: 'Im Verhältnis zu dem, was nach den eigenen Ausgaben übrig bleibt.',
-  custom: 'Feste Prozente – passen sie nicht auf 100 %, wird anteilig gerechnet.',
-  equal_left: 'Jeder behält nach eigenen Ausgaben und Überweisung gleich viel für sich übrig.',
-};
 const SHORT_MONTH = (month: string) => monthName(month).split(' ')[0];
 const KIND_TITLES: Record<FinanceKind, string> = { income: 'Einnahme', expense: 'Ausgabe', adjustment: 'Manueller Betrag' };
 const SUGGESTIONS: Record<string, string[]> = {
@@ -51,7 +44,7 @@ export function FinancePage() {
       {state && wide && <YearOverview month={month} onPick={setMonth} state={state} />}
       {state && (
         <div className="finance-grid">
-          <TransferCard state={state} onSettings={finance.setSettings} onCheck={finance.setCheck} />
+          <TransferCard state={state} onCheck={finance.setCheck} />
           <BudgetCard state={state} month={month} onAdd={finance.addSpending} onRemove={finance.removeSpending} onCheck={finance.setCheck} onEdit={setDraft} />
           <DueCard state={state} month={month} />
           {wide && <SpendingChart state={state} month={month} />}
@@ -91,7 +84,6 @@ export function FinancePage() {
                 footer={s && (
                   <span className="finance-breakdown">
                     <span>Einkommen <b>{euro(s.income)}</b></span>
-                    {s.fixed > 0 && <span>− 📌 feste Kosten (allein) <b>{euro(s.fixed)}</b></span>}
                     {s.expenses > 0 && <span>− 👤 eigene Ausgaben (allein) <b>{euro(s.expenses)}</b></span>}
                     <span>− 🤝 Anteil gemeinsame Kosten <b>{euro(s.part)}</b>{s.family_paid > 0 && <small className="muted"> (davon {euro(s.family_paid)} selbst bezahlt)</small>}</span>
                     {s.adjustments !== 0 && <span>{s.adjustments > 0 ? '−' : '+'} manuell <b>{euro(Math.abs(s.adjustments))}</b></span>}
@@ -118,37 +110,20 @@ export function FinancePage() {
   );
 }
 
-function TransferCard({ state, onSettings, onCheck }: {
+function TransferCard({ state, onCheck }: {
   state: FinanceState;
-  onSettings(s: FinanceState['settings']): Promise<unknown>;
   onCheck(key: string, done: boolean, amount?: number): Promise<unknown>;
 }) {
   const { member } = useFamily();
-  const { summary, settings } = state;
+  const { summary } = state;
   const { run, error } = useAsync();
-  const [shares, setShares] = useState<Record<string, string>>({});
-  useEffect(() => {
-    setShares(Object.fromEntries(state.people.map((p) => [p.id, String(settings.shares[p.id] ?? Math.round(100 / state.people.length))])));
-  }, [state.people, settings.shares]);
-  const setMode = (mode: FinanceMode) => void run(() => onSettings({
-    mode,
-    shares: mode === 'custom' ? Object.fromEntries(Object.entries(shares).map(([k, v]) => [k, Number(v) || 0])) : settings.shares,
-  }));
-  const saveShares = () => void run(() => onSettings({ mode: 'custom', shares: Object.fromEntries(Object.entries(shares).map(([k, v]) => [k, Number(v.replace(',', '.')) || 0])) }));
-  const shareSum = Object.values(shares).reduce((a, v) => a + (Number(v.replace(',', '.')) || 0), 0);
-
   return (
     <section className="card transfer-card">
       <h2>Aufteilung · Überweisungen aufs gemeinsame Konto</h2>
       <p className="muted transfer-needed">
         {euro(summary.shared_expenses)} Ausgaben{summary.shared_income > 0 && <> − {euro(summary.shared_income)} Einnahmen</>} = <strong>{euro(summary.needed)}</strong>
       </p>
-      <div className="segmented">
-        {(Object.keys(MODE_LABELS) as FinanceMode[]).map((m) => (
-          <button key={m} type="button" className={settings.mode === m ? 'active' : ''} onClick={() => setMode(m)}>{MODE_LABELS[m]}</button>
-        ))}
-      </div>
-      <p className="hint">{MODE_HINTS[settings.mode]}</p>
+      <p className="hint">Aufteilung „Gleich viel übrig“: Jeder behält nach seinen eigenen Ausgaben und der Überweisung gleich viel für sich.</p>
       {state.people.length === 0 && <p className="muted">Noch keine Eltern oder Admins in der Familie.</p>}
       <ul className="transfer-list">
         {summary.people.map((p) => {
@@ -162,15 +137,10 @@ function TransferCard({ state, onSettings, onCheck }: {
               <div className="transfer-main">
                 <strong>{m?.name.split(' ')[0]}</strong>
                 <small className="muted">
-                  {(Math.round(p.share * 1000) / 10).toLocaleString('de-DE')} % der gemeinsamen Kosten = {euro(p.part)}
+                  Anteil an den gemeinsamen Kosten {euro(p.part)}
                   {p.family_paid > 0 && <> − {euro(p.family_paid)} zahlt {m?.name.split(' ')[0]} selbst</>}
                   {p.adjustments !== 0 && <> {p.adjustments > 0 ? '+' : '−'} {euro(Math.abs(p.adjustments))} manuell</>}
                 </small>
-                {settings.mode === 'custom' && (
-                  <label className="share-input">
-                    <input inputMode="decimal" value={shares[p.user_id] ?? ''} onChange={(e) => setShares({ ...shares, [p.user_id]: e.target.value })} onBlur={saveShares} aria-label={`Anteil ${m?.name}`} /> %
-                  </label>
-                )}
               </div>
               <span className="transfer-side">
                 <span className="transfer-amount">{p.transfer >= 0 ? euro(p.transfer) : <small className="transfer-back">bekommt {euro(-p.transfer)} zurück</small>}</span>
@@ -196,7 +166,6 @@ function TransferCard({ state, onSettings, onCheck }: {
           </p>
         );
       })()}
-      {settings.mode === 'custom' && Math.abs(shareSum - 100) > 0.01 && <p className="hint">Zusammen {shareSum} % – es wird anteilig gerechnet.</p>}
       {error && <p className="error">{error}</p>}
     </section>
   );
@@ -420,7 +389,7 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
         {kind === 'expense' && owner !== null && (
           <fieldset className="plain-fieldset treatment">
             <legend>Wie zählt die Ausgabe?</legend>
-            {(['family', 'fixed', 'personal'] as Treatment[]).map((t) => (
+            {(['family', 'personal'] as Treatment[]).map((t) => (
               <label key={t} className={`treatment-option ${treatment === t ? 'on' : ''}`}>
                 <input type="radio" name="treatment" checked={treatment === t} onChange={() => setTreatment(t)} />
                 <span><b>{TREATMENT_LABELS[t].icon} {TREATMENT_LABELS[t].label}</b><small className="muted">{TREATMENT_LABELS[t].hint}</small></span>
@@ -494,7 +463,7 @@ function OverviewCard({ state, month, onMonth }: { state: FinanceState; month: s
       key: String(p.user_id), icon: member(p.user_id) ? <Avatar member={member(p.user_id)!} size={26} /> : null, name: member(p.user_id)?.name.split(' ')[0] ?? '',
       rows: [
         ['Kommt aufs Konto', p.income, 'Einkommen'],
-        ['Wird fest abgebucht', -(p.fixed + p.family_paid + p.expenses), [p.fixed && `📌 ${euro(p.fixed)}`, p.family_paid && `🤝 ${euro(p.family_paid)}`, p.expenses && `👤 ${euro(p.expenses)}`].filter(Boolean).join(' · ') || '–'],
+        ['Wird fest abgebucht', -(p.family_paid + p.expenses), [p.family_paid && `🤝 ${euro(p.family_paid)}`, p.expenses && `👤 ${euro(p.expenses)}`].filter(Boolean).join(' · ') || '–'],
         ['Überweisung', p.transfer > 0 ? -p.transfer : p.transfer < 0 ? -p.transfer : 0, p.transfer >= 0 ? 'aufs gemeinsame Konto' : 'bekommt zurück'],
       ] as [string, number | null, string][],
       free: p.left, freeLabel: 'Frei verfügbar',
@@ -529,7 +498,7 @@ function OverviewCard({ state, month, onMonth }: { state: FinanceState; month: s
           </div>
         ))}
       </div>
-      <small className="hint">📌 Zahle ich allein (feste Kosten) · 🤝 Teilen wir uns (vom eigenen Konto bezahlt) · 👤 Zahle ich allein (aus dem freien Geld). Budgets zählen mit dem geplanten Betrag.</small>
+      <small className="hint">🤝 Teilen wir uns (vom eigenen Konto bezahlt) · 👤 Zahle ich allein (aus dem freien Geld). Budgets zählen mit dem geplanten Betrag.</small>
     </section>
   );
 }

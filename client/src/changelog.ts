@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.92',
+    date: '2026-12-01',
+    title: 'Finanzen: immer „Gleich viel übrig“',
+    changes: [
+      'Die Aufteilung ist fest „Gleich viel übrig“ – beide behalten nach eigenen Ausgaben und Überweisung gleich viel',
+      'Ausgaben vom eigenen Konto: nur noch 🤝 „Teilen wir uns“ oder 👤 „Zahle ich allein“ (bisherige „feste Kosten“ zählen jetzt als „Teilen wir uns“)',
+    ],
+  },
+  {
     version: '1.91',
     date: '2026-12-01',
     title: 'Finanzen: Übersicht ganz oben, eigene Budgets, klarere Begriffe',

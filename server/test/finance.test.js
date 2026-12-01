@@ -81,6 +81,8 @@ describe('Finanzen: API', () => {
     const { data: extra } = await add(papa, { owner_id: id('Papa'), kind: 'adjustment', title: 'Tankgeld', amount: -2000, interval: 'monthly' });
     assert.equal(extra.amount, -2000, 'Abschläge dürfen negativ sein');
 
+    // Standard ist jetzt „Gleich viel übrig“ – dieser Test prüft die Rechnung nach Einkommen
+    await api(`${f}/settings`, { token: mama, method: 'PUT', body: { mode: 'income' } });
     const { data: forPapa } = await api(f, { token: papa });
     assert.ok(!forPapa.entries.some((e) => e.title === 'Geschenk für Papa'), 'privat bleibt privat');
     assert.equal((await api(`${f}/entries/${secret.id}`, { token: papa, method: 'DELETE' })).status, 404);
@@ -261,5 +263,41 @@ describe('Finanzen: wie zählt eine Ausgabe vom privaten Konto', () => {
   test('wer mehr Familienkosten privat zahlt als sein Anteil, bekommt zurück', () => {
     const r = calculate([...base.slice(1), { owner_id: 1, kind: 'expense', amount: 100000, interval: 'monthly', treatment: 'family' }], people, { mode: 'income', shares: {} });
     assert.deepEqual(r.people.map((p) => p.transfer), [-40000, 40000]);
+  });
+});
+
+describe('Finanzen: Gleich viel übrig (Standard)', () => {
+  test('Beispiel 1.000/1.000, Miete 600, Cem zahlt 200 allein oder geteilt', () => {
+    const people = [{ id: 1 }, { id: 2 }];
+    const base = [
+      { owner_id: null, kind: 'expense', amount: 60000, interval: 'monthly' },
+      { owner_id: 1, kind: 'income', amount: 100000, interval: 'monthly' },
+      { owner_id: 2, kind: 'income', amount: 100000, interval: 'monthly' },
+    ];
+    const run = (treatment) => calculate([...base, { owner_id: 1, kind: 'expense', amount: 20000, interval: 'monthly', treatment }], people, { mode: 'equal_left', shares: {} })
+      .people.map((p) => [p.transfer, p.left]);
+    assert.deepEqual(run('personal'), [[20000, 60000], [40000, 60000]]);
+    assert.deepEqual(run('family'), [[20000, 60000], [40000, 60000]]);
+  });
+});
+
+describe('Finanzen: Umstellung beim Start', () => {
+  test('„feste Kosten“ werden zu „Teilen wir uns“, Aufteilung wird „Gleich viel übrig“', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const file = join(mkdtempSync(join(tmpdir(), 'fc-fin-')), 'db.sqlite');
+    let db = openDatabase(file);
+    db.prepare("INSERT INTO families (name, invite_code) VALUES ('F', 'ABCDEFGH')").run();
+    const fid = db.prepare('SELECT id FROM families').get().id;
+    db.prepare("INSERT INTO finance_settings (family_id, mode, shares) VALUES (?, 'income', '{}')").run(fid);
+    db.prepare("INSERT INTO finance_entries (family_id, owner_id, kind, title, amount, treatment) VALUES (?, NULL, 'expense', 'Altersvorsorge', 100, 'fixed')").run(fid);
+    db.close();
+    db = openDatabase(file);
+    assert.equal(db.prepare('SELECT treatment FROM finance_entries').get().treatment, 'family');
+    assert.equal(db.prepare('SELECT mode FROM finance_settings').get().mode, 'equal_left');
+    db.close();
+    assert.ok(DatabaseSync);
   });
 });

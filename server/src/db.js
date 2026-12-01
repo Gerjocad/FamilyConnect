@@ -808,6 +808,9 @@ function migrate(db) {
     WHERE moved_from IS NULL AND event_id IN (SELECT id FROM events WHERE recurrence = 'none')
       AND date != (SELECT substr(e.start, 1, 10) FROM events e WHERE e.id = event_id)`);
   for (const { id } of db.prepare('SELECT id FROM families').all()) ensureShoppingList(db, id);
+  // Finanzen (01.12.2026): Aufteilung immer „Gleich viel übrig“; „feste Kosten“ gibt es nicht mehr → „Teilen wir uns“
+  db.exec("UPDATE finance_settings SET mode = 'equal_left' WHERE mode != 'equal_left'");
+  db.exec("UPDATE finance_entries SET treatment = 'family' WHERE treatment = 'fixed'");
 }
 
 /** Jede Familie hat genau eine feste „Einkaufsliste“; eine vorhandene gleichnamige wird übernommen */
