@@ -123,7 +123,7 @@ function TransferCard({ state, onCheck }: {
       <p className="muted transfer-needed">
         {euro(summary.shared_expenses)} Ausgaben{summary.shared_income > 0 && <> − {euro(summary.shared_income)} Einnahmen</>} = <strong>{euro(summary.needed)}</strong>
       </p>
-      <p className="hint">Aufteilung „Gleich viel übrig“: Jeder behält nach seinen eigenen Ausgaben und der Überweisung gleich viel für sich.</p>
+      <p className="hint">So wird gerechnet: beide Einkommen zusammen − alles Geteilte (🤝) = Rest, der Rest wird halbiert. Erst danach zieht jeder ab, was er allein zahlt (👤).</p>
       {state.people.length === 0 && <p className="muted">Noch keine Eltern oder Admins in der Familie.</p>}
       <ul className="transfer-list">
         {summary.people.map((p) => {
@@ -143,7 +143,7 @@ function TransferCard({ state, onCheck }: {
                 </small>
               </div>
               <span className="transfer-side">
-                <span className="transfer-amount">{p.transfer >= 0 ? euro(p.transfer) : <small className="transfer-back">bekommt {euro(-p.transfer)} zurück</small>}</span>
+                <span className="transfer-amount">{p.transfer >= 0 ? euro(p.transfer) : <small className="transfer-back">bekommt {euro(-p.transfer)} vom gemeinsamen Konto</small>}</span>
                 {before !== undefined && before !== p.transfer && (
                   <small className="transfer-change">vorher {euro(before)} – Dauerauftrag anpassen</small>
                 )}
@@ -464,7 +464,7 @@ function OverviewCard({ state, month, onMonth }: { state: FinanceState; month: s
       rows: [
         ['Kommt aufs Konto', p.income, 'Einkommen'],
         ['Wird fest abgebucht', -(p.family_paid + p.expenses), [p.family_paid && `🤝 ${euro(p.family_paid)}`, p.expenses && `👤 ${euro(p.expenses)}`].filter(Boolean).join(' · ') || '–'],
-        ['Überweisung', p.transfer > 0 ? -p.transfer : p.transfer < 0 ? -p.transfer : 0, p.transfer >= 0 ? 'aufs gemeinsame Konto' : 'bekommt zurück'],
+        ['Überweisung', p.transfer > 0 ? -p.transfer : p.transfer < 0 ? -p.transfer : 0, p.transfer >= 0 ? 'aufs gemeinsame Konto' : 'bekommt vom gemeinsamen Konto'],
       ] as [string, number | null, string][],
       free: p.left, freeLabel: 'Frei verfügbar',
     })),

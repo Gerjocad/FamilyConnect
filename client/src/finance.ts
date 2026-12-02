@@ -39,7 +39,7 @@ export type Treatment = 'personal' | 'fixed' | 'family';
 export const TREATMENT_LABELS: Record<Treatment, { icon: string; label: string; hint: string }> = {
   family: { icon: '🤝', label: 'Teilen wir uns', hint: 'zählt wie die Miete zu den gemeinsamen Kosten – wer sie vom eigenen Konto zahlt, überweist dafür weniger aufs gemeinsame Konto' },
   fixed: { icon: '📌', label: 'Zahle ich allein – feste Kosten', hint: 'z. B. Altersvorsorge: zahlt nur diese Person, wird aber vor der Aufteilung vom Einkommen abgezogen (kleinerer Anteil an den gemeinsamen Kosten) und zählt nicht als frei verfügbar' },
-  personal: { icon: '👤', label: 'Zahle ich allein – aus meinem freien Geld', hint: 'z. B. Altersvorsorge oder Fitnessstudio: zahlt nur diese Person – bei „Gleich viel übrig“ gleicht der andere es über eine höhere Überweisung zur Hälfte aus' },
+  personal: { icon: '👤', label: 'Zahle ich allein – aus meinem freien Geld', hint: 'z. B. Fitnessstudio: zahlt nur diese Person – wird erst nach der Aufteilung von ihrer Hälfte abgezogen, der andere zahlt nichts mit' },
 };
 export interface Installment { date: string; amount: number }
 

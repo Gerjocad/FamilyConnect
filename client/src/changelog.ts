@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.93',
+    date: '2026-12-02',
+    title: 'Finanzen: neue Reihenfolge bei „Gleich viel übrig“',
+    changes: [
+      'Erst wird von beiden Einkommen zusammen alles Geteilte abgezogen und der Rest halbiert – danach zieht jeder ab, was er allein zahlt. Eigene Ausgaben zahlt der andere also nicht mehr mit.',
+    ],
+  },
+  {
     version: '1.92',
     date: '2026-12-01',
     title: 'Finanzen: immer „Gleich viel übrig“',

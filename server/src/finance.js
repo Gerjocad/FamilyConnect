@@ -117,20 +117,15 @@ export function calculate(entries, people, settings, month = currentMonth()) {
     return Math.max(0, r.income - r.fixed);
   };
   let shareOf;
+  let rawPart = (r) => family * shareOf(r);
   if (settings.mode === 'equal_left') {
-    // Jeder behält nach eigenen Ausgaben und seinem Anteil gleich viel übrig. Wer schon darunter liegt, zahlt nichts.
-    const rest = (r) => r.income - r.fixed - r.expenses - r.adjustments;
-    let active = rows.slice();
-    let level = 0;
-    for (let round = 0; round < rows.length; round++) {
-      level = (active.reduce((a, r) => a + rest(r), 0) - family) / Math.max(1, active.length);
-      const next = active.filter((r) => rest(r) - level > 0);
-      if (next.length === active.length || next.length === 0) break;
-      active = next;
-    }
-    const parts = new Map(rows.map((r) => [r.user_id, active.includes(r) ? Math.max(0, rest(r) - level) : 0]));
-    const totalParts = [...parts.values()].reduce((a, v) => a + v, 0);
-    shareOf = (r) => (totalParts > 0 ? parts.get(r.user_id) / totalParts : 1 / rows.length);
+    // Gleich viel übrig: alle Einkommen zusammen, minus alles Geteilte – der Rest wird gleichmäßig aufgeteilt.
+    // Erst danach zieht jeder ab, was er allein zahlt (👤) – das zahlt der andere also nicht mit.
+    // Anteil an den geteilten Kosten = eigenes Einkommen − gleicher Rest (kann negativ sein: bekommt etwas ab).
+    const each = (rows.reduce((a, r) => a + r.income - r.fixed, 0) - family) / Math.max(1, rows.length);
+    const parts = new Map(rows.map((r) => [r.user_id, r.income - r.fixed - each]));
+    shareOf = (r) => (family ? parts.get(r.user_id) / family : 1 / rows.length);
+    rawPart = (r) => parts.get(r.user_id);
   } else {
     const total = rows.reduce((a, r) => a + basis(r), 0);
     // Ohne Grundlage (noch nichts eingetragen) zu gleichen Teilen
@@ -139,7 +134,7 @@ export function calculate(entries, people, settings, month = currentMonth()) {
   let assigned = 0;
   const result = rows.map((r, i) => {
     // Rundungsrest bekommt die letzte Person, damit die Summe genau stimmt
-    const part = i === rows.length - 1 ? family - assigned : Math.round(family * shareOf(r));
+    const part = i === rows.length - 1 ? family - assigned : Math.round(rawPart(r));
     assigned += part;
     // was schon privat für die Familie bezahlt wird, muss nicht mehr überwiesen werden (negativ = bekommt zurück)
     const transfer = part - r.family_paid + r.adjustments;

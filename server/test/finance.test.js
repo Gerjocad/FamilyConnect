@@ -109,12 +109,13 @@ describe('Finanzen: gültig ab, Abbuchung, gleich viel übrig, Haushaltsgeld', (
   test('gleich viel übrig', () => {
     const people = [{ id: 1 }, { id: 2 }];
     const e = (owner_id, kind, amount) => ({ owner_id, kind, amount, interval: 'monthly' });
-    // Rest: Papa 3000−1000 = 2000 €, Mama 1500−300 = 1200 €; gemeinsam 1000 € → beide behalten 1100 €
+    // Einkommen 3000 + 1500, gemeinsam 1000 → Rest 3500, je 1750; danach zieht jeder seine eigenen Ausgaben ab
     const r = calculate([e(null, 'expense', 100000), e(1, 'income', 300000), e(1, 'expense', 100000), e(2, 'income', 150000), e(2, 'expense', 30000)], people, { mode: 'equal_left', shares: {} });
-    assert.deepEqual(r.people.map((p) => [p.part, p.left]), [[90000, 110000], [10000, 110000]]);
-    // Mama hat weniger als nötig übrig → zahlt nichts, Papa alles
-    const r2 = calculate([e(null, 'expense', 100000), e(1, 'income', 400000), e(2, 'income', 20000)], people, { mode: 'equal_left', shares: {} });
-    assert.deepEqual(r2.people.map((p) => p.part), [100000, 0]);
+    assert.deepEqual(r.people.map((p) => [p.part, p.transfer, p.left]), [[125000, 125000, 75000], [-25000, -25000, 145000]]);
+    assert.equal(r.people[0].transfer + r.people[1].transfer, r.needed);
+    // ohne gemeinsame Kosten wird trotzdem ausgeglichen
+    const r2 = calculate([e(1, 'income', 300000), e(2, 'income', 200000)], people, { mode: 'equal_left', shares: {} });
+    assert.deepEqual(r2.people.map((p) => [p.transfer, p.left]), [[50000, 250000], [-50000, 250000]]);
   });
 
   test('Abbuchungsmonat', async () => {
@@ -276,7 +277,9 @@ describe('Finanzen: Gleich viel übrig (Standard)', () => {
     ];
     const run = (treatment) => calculate([...base, { owner_id: 1, kind: 'expense', amount: 20000, interval: 'monthly', treatment }], people, { mode: 'equal_left', shares: {} })
       .people.map((p) => [p.transfer, p.left]);
-    assert.deepEqual(run('personal'), [[20000, 60000], [40000, 60000]]);
+    // allein: Rest 2000 − 600 = 1400, je 700 – erst danach zieht Cem seine 200 ab
+    assert.deepEqual(run('personal'), [[30000, 50000], [30000, 70000]]);
+    // geteilt: 800 gemeinsame Kosten, je 600 übrig; Cem hat 200 schon bezahlt
     assert.deepEqual(run('family'), [[20000, 60000], [40000, 60000]]);
   });
 });
