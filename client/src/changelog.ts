@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.96',
+    date: '2026-12-06',
+    title: 'Offline nutzen',
+    changes: [
+      'Ohne Internet öffnet sich die App mit dem zuletzt geladenen Stand – Einkaufsliste, Listen, Termine, Aufgaben, Essensplan, Dienste, Schule u. a.',
+      'Abhaken, Hinzufügen, Ändern und Löschen geht auch offline: Die Änderungen warten und werden automatisch gesendet, sobald wieder Verbindung besteht',
+      'Oben zeigt ein Hinweis „📴 Offline“ und wie viele Änderungen noch warten',
+    ],
+  },
+  {
     version: '1.95',
     date: '2026-12-06',
     title: 'Neu: Schule – Stundenplan und Klassenarbeiten',
@@ -20,7 +30,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Eltern stellen die Zeiten der Stunden ein (🕗 Zeiten)',
       'Klassenarbeiten, Tests und Referate mit Thema eintragen – erscheinen im Kalender; Erinnerung 3 Tage vorher zum Lernen und am Vortag',
       'Noten nachtragen, Schnitt pro Fach',
-      'Neue Karte für die Übersicht: Stundenplan für heute/morgen und anstehende Arbeiten (über „Übersicht anpassen“ einschalten bzw. verschieben)',
+      'Neue Karte auf der Übersicht: Stundenplan für heute/morgen und anstehende Arbeiten – erscheint, sobald etwas eingetragen ist (verschieben/ausblenden über „Übersicht anpassen“)',
     ],
   },
   {

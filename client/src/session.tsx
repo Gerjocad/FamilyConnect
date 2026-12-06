@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, setToken, getToken } from './api';
+import { resetOffline } from './offline';
 import { connectLive, onLiveChange } from './live';
 import { clearReminders, unregisterPush } from './notifications';
 import { applyTheme } from './themes';
@@ -126,6 +127,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       clearReminders();
       void api('/auth/logout', { method: 'POST' }).catch(() => {});
       setToken(null);
+      resetOffline();
       connectLive(null);
       setUser(null);
       setFamilyState(null);

@@ -1598,3 +1598,7 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .school-dash-exams li { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
 .school-dash-exams .badge { margin-left: auto; }
 .exam-list small, .school-dash-row small, .session-list small { width: auto; }
+
+/* Offline */
+.offline-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; margin-bottom: 12px; border-radius: 12px; background: #fff4e5; color: #8a4b00; font-size: 0.9rem; }
+.offline-banner.syncing { background: var(--surface-2); color: var(--text); }

@@ -1,4 +1,4 @@
-# Projekte und Ideen – Stand 07.11.2026
+# Projekte und Ideen – Stand 06.12.2026
 
 Was gerade läuft, was gemerkt ist und was erst auf Zuruf umgesetzt wird. Neue Ideen kommen hier dazu,
 erledigte wandern nach unten.
@@ -23,6 +23,28 @@ erledigte wandern nach unten.
   ob geputzt wird, dazu Geräuscherkennung der elektrischen Zahnbürste. Firmware, sobald die Teile da sind (erst
   Geräusch, dann Kamera); App-Einbindung („Punkt 2“) später. Keine Bilder speichern oder verschicken – Auswertung
   nur auf dem Gerät.
+
+## Noch zu testen (Liste für dich, Stand 06.12.)
+
+Abhaken bzw. hier löschen, sobald es geklappt hat. Alles andere ist am PC/Browser getestet.
+
+- [ ] **Google-Drive-Sicherung einrichten** – Anleitung [deploy/BACKUP.md](deploy/BACKUP.md); danach in der App
+      „Sicherung“ prüfen, ob die nächtliche Sicherung durchläuft.
+- [ ] **Schlaflicht/Aufsteh-Ampel auf echter Hardware** – ESP32-C3 + 8×8-Matrix (V+/V-/IN), per USB einrichten,
+      Zeiten aus der App (Mond → Sonnenaufgang → Sonne), Helligkeit, Vorschau.
+- [ ] **Gehäuse-Testdruck Schlaflicht** – neues Raster (Lochabstand senkrecht 8,33 mm), Streuscheibe, Schrauben seitlich.
+- [ ] **„Wo bist du?“ automatische Antwort** auf echten Handys (Standort „Immer erlauben“).
+- [ ] **Smart Home mit den echten Tuya-Lampen und -Steckdosen** – schalten, dimmen.
+- [ ] **Wanddisplay auf dem Fire-Tablet** – neuer dunkler Look, Haushaltsgeld, „Einkauf eintragen“-Tastenfeld.
+- [ ] **„Ich gehe einkaufen“ und Abendessen-Abstimmung** – kommen die Benachrichtigungen auf den Handys an?
+- [ ] **Anmeldung (v1.94)** – Sperre nach 5 Fehlversuchen samt Nachricht an den Admin, Passwort vergeben,
+      „Überall abmelden“, Registrieren mit Einladungscode – einmal mit einem Testkonto durchspielen.
+- [ ] **Offline in der Android-App (v1.96)** – Flugmodus an, App öffnen: kommt die Einkaufsliste (statt
+      „Keine Verbindung“)? Etwas abhaken, Flugmodus aus – kommt es bei den anderen an? (Im Browser getestet; ob die
+      Android-WebView die Oberfläche offline zwischenspeichert, ist noch offen. Vorher die App einmal mit Netz öffnen.)
+- [ ] **Schule (v1.95)** – Erinnerung an Klassenarbeiten (3 Tage vorher und am Vortag um 17 Uhr) auf dem Handy.
+- Termin: **Tuya-Testzugang läuft ca. Mai 2027 ab** (für 6 Monate verlängert) – dann erneut verlängern
+  ([deploy/TUYA.md](deploy/TUYA.md)).
 
 ## Gemerkt – erst auf Zuruf umsetzen
 
@@ -52,4 +74,4 @@ Fenerbahçe-Banner · Kalender: Logos (auch beide Wappen), Gegner-Assistent, For
 bleibt beim Verschieben · Ausgeliehen · Orte mit „angekommen/losgegangen“ (Fehlmeldungen behoben) · Musik über
 Spotify mit NFC-Karten · **Musik-Box** fertig gebaut und in Betrieb (07.11., [hardware/musikbox](hardware/musikbox/)) · Spiele (Tic-Tac-Toe, Vier gewinnt, Memory, Wörter raten, Kniffel online, Schiffe versenken;
 „Du bist dran“ kommt) · Punkte & Belohnungen · „Wo bist du?“ mit Adresse und Karte · Finanzen (Aufteilung aufs
-gemeinsame Konto, einmalige Zahlungen) · eigene Kürzel im Profilbild · Testfunktionen aufgelöst (alles freigegeben)
+gemeinsame Konto, einmalige Zahlungen) · eigene Kürzel im Profilbild · Testfunktionen aufgelöst (alles freigegeben) · Anmeldung abgesichert (Sperre, Passwort durch Admin, Einladungscode, Geräte abmelden) · Schule: Stundenplan & Klassenarbeiten · Offline-Nutzung

@@ -13,6 +13,7 @@ import { Icon, type IconName } from './Icon';
 import { NotificationBridge } from './NotificationBridge';
 import { GeofenceBridge } from './GeofenceBridge';
 import { UpdateBanner } from './UpdateBanner';
+import { OfflineBanner } from './OfflineBanner';
 import { TOPBAR_ACTIONS_ID } from './TopbarActions';
 import { ActivityBell } from './ActivityBell';
 
@@ -234,6 +235,7 @@ export function Layout() {
       </header>
 
       <main className="content">
+        <OfflineBanner />
         <UpdateBanner />
         <Outlet />
       </main>

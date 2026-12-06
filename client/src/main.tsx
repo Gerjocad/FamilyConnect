@@ -14,6 +14,11 @@ initDeepLinks();
 setupLocateAuto();
 watchForNewVersion();
 
+// Offline: Oberfläche zwischenspeichern (nur im fertigen Build, nicht beim Entwickeln)
+if (import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined));
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SessionProvider>
