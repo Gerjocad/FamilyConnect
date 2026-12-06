@@ -11,6 +11,7 @@ import { ServerBackup, watchBackup } from './backup.js';
 import { syncAllFeeds } from './calendarFeeds.js';
 import { runRoutines } from './routines.js';
 import { checkLoanReminders } from './loans.js';
+import { checkExamReminders } from './school.js';
 import { SpotifyClient } from './spotify.js';
 import { TuyaClient } from './tuya.js';
 import { readInstalled, ServerUpdate } from './serverUpdate.js';
@@ -55,6 +56,7 @@ setInterval(() => void checkClimateAlerts(db, tuya, push).catch((err) => console
 setInterval(() => {
   try {
     checkLoanReminders(db, push);
+    checkExamReminders(db, push);
   } catch (err) {
     console.error('Ausleih-Erinnerungen:', err.message);
   }

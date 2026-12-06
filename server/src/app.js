@@ -43,6 +43,7 @@ import { pollsRouter } from './polls.js';
 import { recipesRouter } from './recipes.js';
 import { requestsRouter } from './requests.js';
 import { RESOURCES } from './resources.js';
+import { schoolRouter } from './school.js';
 
 const MAX_FAILED_LOGINS = 5;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -561,6 +562,7 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
   app.use(calendarFeedsRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), fetchImpl: calendarFetch }));
   app.use(wakeLightRouter(db, { auth, member, holidays, publish: (familyId, name) => hub.publish(familyId, name) }));
   app.use(pointsRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), push }));
+  app.use(schoolRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name) }));
   app.use(financeRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name) }));
   app.use(kniffelRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), push }));
   app.use(gamesRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), push }));

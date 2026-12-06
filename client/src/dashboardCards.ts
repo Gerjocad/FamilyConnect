@@ -11,6 +11,7 @@ export const CARDS = [
   { id: 'smart', label: 'Smart Home', icon: '💡' },
   { id: 'climate', label: 'Raumklima', icon: '🌡️' },
   { id: 'birthdays', label: 'Geburtstage', icon: '🎂' },
+  { id: 'school', label: 'Schule: Stundenplan & Arbeiten', icon: '🎒' },
   { id: 'chores', label: 'Dienste heute & morgen', icon: '🧹' },
   { id: 'meals', label: 'Heute auf dem Tisch', icon: '🍽️' },
   { id: 'posts', label: 'Pinnwand', icon: '💬' },

@@ -128,6 +128,8 @@ const ADDED_COLUMNS = [
   // Morgen-Nachricht: Uhrzeit (HH:MM) und an welchem Tag zuletzt geschickt
   ['users', 'morning_time', 'TEXT'],
   // Anmeldung: Fehlversuche, Sperre (nach 5 Fehlversuchen, ein Admin gibt frei)
+  // Schule: Zeiten der Schulstunden (JSON-Liste [{start, end}])
+  ['families', 'school_periods', 'TEXT'],
   ['users', 'failed_logins', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'locked_at', 'TEXT'],
   // Angemeldete Geräte
@@ -207,6 +209,35 @@ const ADDED_COLUMNS = [
 ];
 
 const ADDED_TABLES = `
+-- Schule: Stundenplan (eine Zeile pro Stunde) und Klassenarbeiten/Tests
+CREATE TABLE IF NOT EXISTS school_lessons (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  member_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  weekday INTEGER NOT NULL,
+  period INTEGER NOT NULL,
+  subject TEXT NOT NULL,
+  room TEXT NOT NULL DEFAULT '',
+  teacher TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS school_lessons_family ON school_lessons(family_id, member_id);
+CREATE TABLE IF NOT EXISTS school_exams (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  member_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'exam',
+  topic TEXT NOT NULL DEFAULT '',
+  grade TEXT NOT NULL DEFAULT '',
+  -- zuletzt verschickte Erinnerung, z. B. „2026-12-07:3“
+  reminded TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS school_exams_family ON school_exams(family_id, date);
 -- „Ich gehe einkaufen“: wer gerade mit welcher Liste unterwegs ist
 CREATE TABLE IF NOT EXISTS shopping_trips (
   id INTEGER PRIMARY KEY,

@@ -1555,3 +1555,46 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .account-security .notice { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: #fff4e5; color: #8a4b00; }
 .session-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
 .session-list li small { white-space: nowrap; }
+
+/* Schule: Stundenplan */
+.timetable { display: grid; grid-template-columns: 44px repeat(5, minmax(0, 1fr)); gap: 3px; }
+.tt-row { display: contents; }
+.tt-head { text-align: center; font-weight: 700; font-size: 0.85rem; padding: 4px 0; color: var(--muted); border-radius: 8px; }
+.tt-head.today { background: var(--accent); color: #fff; }
+.tt-exam { margin-left: 2px; }
+.tt-period { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.8rem; color: var(--muted); border-radius: 8px; }
+.tt-period small { font-size: 0.65rem; }
+.tt-period.now { background: var(--accent); color: #fff; }
+.tt-cell { min-height: 46px; border: 1px dashed var(--border); border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; padding: 3px 2px; font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+.tt-cell:disabled { cursor: default; }
+.tt-cell.today { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.tt-cell.filled { border: 0; background: color-mix(in srgb, var(--subject) 18%, var(--surface)); color: var(--text); border-left: 4px solid var(--subject); }
+.tt-cell.now { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tt-subject { font-weight: 700; font-size: 0.78rem; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-cell small { font-size: 0.65rem; color: var(--muted); }
+.timetable-foot { margin-top: 10px; align-items: center; }
+.period-edit li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.period-edit input { width: auto; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Schule: Arbeiten */
+.exam-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.exam-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; border: 0; }
+.exam-row:disabled { cursor: default; }
+.exam-row.soon { box-shadow: inset 4px 0 0 #f59f00, var(--shadow); }
+.exam-row.today { box-shadow: inset 4px 0 0 var(--danger), var(--shadow); }
+.exam-emoji { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 1.2rem; flex-shrink: 0; }
+.exam-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.exam-main .badge { margin-left: 6px; }
+.exam-grade { font-size: 1.3rem; font-weight: 800; min-width: 36px; text-align: center; }
+.exam-past { margin-top: 16px; }
+.grade-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.grade-chip { border: 2px solid; border-radius: 999px; padding: 3px 10px; font-size: 0.85rem; }
+
+/* Schule: Übersicht */
+.school-dash-row { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
+.school-dash-lessons { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.school-pill { color: #fff; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.school-dash-exams li { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+.school-dash-exams .badge { margin-left: auto; }
+.exam-list small, .school-dash-row small, .session-list small { width: auto; }

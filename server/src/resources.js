@@ -26,6 +26,13 @@ const RECURRENCES = ['none', 'daily', 'weekly', 'monthly', 'yearly'];
 const ownOnly = (message) => ({ action, userId, existing }) =>
   action !== 'create' && existing.created_by !== userId ? message : undefined;
 
+// Schule: Kinder bearbeiten nur, was zu ihnen selbst gehört
+const ownSchool = (message) => ({ action, userId, existing, row }) => {
+  if (action !== 'create' && existing.member_id !== userId) return message;
+  if (action !== 'delete' && row.member_id !== userId) return message;
+};
+export const EXAM_KINDS = ['exam', 'test', 'presentation', 'other'];
+
 export const REMINDER_OPTIONS = [0, 5, 10, 15, 30, 60, 120, 1440, 2880];
 
 export const RESOURCES = [
@@ -285,6 +292,34 @@ export const RESOURCES = [
       if (action !== 'delete' && row.member_id !== null && row.member_id !== userId)
         return 'Kinder tragen nur eigene Ausleihen ein';
     },
+  },
+  {
+    path: 'school-lessons',
+    table: 'school_lessons',
+    order: 'member_id ASC, weekday ASC, period ASC',
+    fields: {
+      member_id: { ...member(), required: true },
+      weekday: int(1, 5, { required: true }),
+      period: int(1, 12, { required: true }),
+      subject: text({ required: true, max: 60 }),
+      room: text({ max: 30 }),
+      teacher: text({ max: 60 }),
+    },
+    childRule: ownSchool('Kinder ändern nur ihren eigenen Stundenplan'),
+  },
+  {
+    path: 'school-exams',
+    table: 'school_exams',
+    order: 'date ASC, id ASC',
+    fields: {
+      member_id: { ...member(), required: true },
+      date: date({ required: true }),
+      subject: text({ required: true, max: 60 }),
+      kind: oneOf(EXAM_KINDS, { default: 'exam' }),
+      topic: text({ max: 500 }),
+      grade: text({ max: 10 }),
+    },
+    childRule: ownSchool('Kinder tragen nur eigene Arbeiten ein'),
   },
   {
     path: 'contacts',

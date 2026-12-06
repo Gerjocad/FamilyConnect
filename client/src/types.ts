@@ -245,4 +245,26 @@ export interface Checkin {
   created_at: string;
 }
 
-export type ResourceName = 'events' | 'lists' | 'items' | 'tasks' | 'posts' | 'meals' | 'contacts' | 'habits' | 'recipes' | 'chores' | 'vacations' | 'event-icons' | 'loans';
+export type ResourceName = 'events' | 'lists' | 'items' | 'tasks' | 'posts' | 'meals' | 'contacts' | 'habits' | 'recipes' | 'chores' | 'vacations' | 'event-icons' | 'loans' | 'school-lessons' | 'school-exams';
+
+/** Eine Stunde im Stundenplan (Wochentag 1 = Montag) */
+export interface SchoolLesson extends Base {
+  member_id: number;
+  weekday: number;
+  period: number;
+  subject: string;
+  room: string;
+  teacher: string;
+}
+
+export type ExamKind = 'exam' | 'test' | 'presentation' | 'other';
+
+/** Klassenarbeit, Test oder Referat – mit Note, sobald sie da ist */
+export interface SchoolExam extends Base {
+  member_id: number;
+  date: string;
+  subject: string;
+  kind: ExamKind;
+  topic: string;
+  grade: string;
+}

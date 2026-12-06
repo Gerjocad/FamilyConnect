@@ -12,6 +12,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.95',
+    date: '2026-12-06',
+    title: 'Neu: Schule – Stundenplan und Klassenarbeiten',
+    changes: [
+      'Menü „Schule“: Stundenplan pro Kind zum Antippen und Ausfüllen (gleiche Stunde an mehreren Tagen auf einmal), mit Raum und Lehrkraft; heute und die laufende Stunde sind hervorgehoben',
+      'Eltern stellen die Zeiten der Stunden ein (🕗 Zeiten)',
+      'Klassenarbeiten, Tests und Referate mit Thema eintragen – erscheinen im Kalender; Erinnerung 3 Tage vorher zum Lernen und am Vortag',
+      'Noten nachtragen, Schnitt pro Fach',
+      'Neue Karte für die Übersicht: Stundenplan für heute/morgen und anstehende Arbeiten (über „Übersicht anpassen“ einschalten bzw. verschieben)',
+    ],
+  },
+  {
     version: '1.94',
     date: '2026-12-06',
     title: 'Mehr Sicherheit bei der Anmeldung',

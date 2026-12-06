@@ -11,7 +11,9 @@ import {
 import { useFamily } from '../session';
 import { useHolidays } from '../holidays';
 import { raceLabel, useFormula1 } from '../formula1';
-import type { CalendarEvent, Contact, Loan, Vacation } from '../types';
+import type { CalendarEvent, Contact, Loan, SchoolExam, SchoolLesson, Vacation } from '../types';
+import { EXAM_KINDS } from '../school';
+import { ExamDialog } from './SchoolPage';
 import { useResource } from '../useResource';
 import { usePermissions } from '../permissions';
 import { EventForm } from './EventForm';
@@ -138,6 +140,13 @@ export function CalendarPage() {
   const vacations = useResource<Vacation>('vacations');
   const loans = useResource<Loan>('loans');
   const lenders = useLenders(loans.items);
+  const exams = useResource<SchoolExam>('school-exams');
+  const lessons = useResource<SchoolLesson>('school-lessons');
+  const [editingExam, setEditingExam] = useState<SchoolExam | null>(null);
+  const visibleExams = useMemo(
+    () => (filter === null ? exams.items : exams.items.filter((e) => e.member_id === filter)),
+    [exams.items, filter]
+  );
   const visibleLoans = useMemo(
     () => (filter === null ? loans.items : loans.items.filter((l) => l.member_id === filter)),
     [loans.items, filter]
@@ -156,6 +165,7 @@ export function CalendarPage() {
     birthdays: birthdays.filter((b) => b.date === date).map((b) => b.label),
     vacations: vacationsOn(visibleVacations, date),
     loans: loansDueOn(visibleLoans, date),
+    exams: visibleExams.filter((e) => e.date === date),
     race: formula1.raceOn(date),
   });
   // Ferien und Urlaube färben das Feld leicht ein; bei Überschneidung teilt es sich auf
@@ -167,7 +177,7 @@ export function CalendarPage() {
   const selectedExtras = extrasFor(selectedKey);
   const hasExtras = Boolean(
     selectedExtras.publicHoliday || selectedExtras.school || selectedExtras.birthdays.length || selectedExtras.vacations.length
-    || selectedExtras.loans.length || selectedExtras.race
+    || selectedExtras.loans.length || selectedExtras.exams.length || selectedExtras.race
   );
 
   const addItems: PlusMenuItem[] = [
@@ -276,6 +286,11 @@ export function CalendarPage() {
                         <span className="loan-emoji" aria-hidden>🏁</span><span className="day-event-title">{extras.race.name}</span>
                       </span>
                     )}
+                    {extras.exams.map((e) => (
+                      <span key={`x${e.id}`} className="day-event loan-pill" title={`${EXAM_KINDS[e.kind].label}: ${e.subject}`}>
+                        <span className="loan-emoji" aria-hidden>{EXAM_KINDS[e.kind].emoji}</span><span className="day-event-title">{e.subject}</span>
+                      </span>
+                    ))}
                     {extras.loans.map((l) => (
                       <span key={`l${l.id}`} className="day-event loan-pill" title={`Rückgabe: ${l.title}`}>
                         <span className="loan-emoji" aria-hidden>📚</span><span className="day-event-title">{l.title}</span>
@@ -327,6 +342,14 @@ export function CalendarPage() {
                     </span>
                   </li>
                 )}
+                {selectedExtras.exams.map((e) => (
+                  <li key={`x${e.id}`}>
+                    <button type="button" className="vacation-line" onClick={() => setEditingExam(e)}>
+                      {EXAM_KINDS[e.kind].emoji} {EXAM_KINDS[e.kind].label}: {e.subject}
+                      <span className="muted"> · {member(e.member_id)?.name.split(' ')[0]}{e.topic && ` · ${e.topic}`}{e.grade && ` · Note ${e.grade}`}</span>
+                    </button>
+                  </li>
+                ))}
                 {selectedExtras.loans.map((l) => (
                   <li key={`l${l.id}`}>
                     <button type="button" className="vacation-line" onClick={() => setEditingLoan(l)}>
@@ -354,6 +377,10 @@ export function CalendarPage() {
         )}
       </div>
 
+      {editingExam && (
+        <ExamDialog exam={editingExam} memberId={editingExam.member_id} lessons={lessons.items} exams={exams.items} res={exams}
+          onClose={() => setEditingExam(null)} />
+      )}
       {editingLoan && (
         <LoanForm
           loan={editingLoan === 'new' ? undefined : editingLoan}
