@@ -33,6 +33,8 @@ export interface Member {
   joined_at: string;
   /** ohne eigenes Handy/Konto (vom Admin angelegt) */
   managed?: boolean;
+  /** nach 5 falschen Passwörtern gesperrt, bis ein Admin freigibt */
+  locked?: boolean;
 }
 
 export interface Family {

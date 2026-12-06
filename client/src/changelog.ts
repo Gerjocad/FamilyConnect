@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.94',
+    date: '2026-12-06',
+    title: 'Mehr Sicherheit bei der Anmeldung',
+    changes: [
+      'Nach 5 falschen Passwörtern wird ein Konto gesperrt – ein Admin gibt es in den Einstellungen (Mitglied bearbeiten) wieder frei und bekommt eine Nachricht',
+      'Admins können einem Mitglied ein neues Passwort geben und sehen, auf welchen Geräten es angemeldet ist („Überall abmelden“)',
+      'Registrieren geht nur noch mit dem Einladungscode der Familie – man ist danach gleich in der Familie',
+      'Eigenes Passwort ändern unter Einstellungen → „Passwort ändern“',
+    ],
+  },
+  {
     version: '1.93',
     date: '2026-12-02',
     title: 'Finanzen: neue Reihenfolge bei „Gleich viel übrig“',

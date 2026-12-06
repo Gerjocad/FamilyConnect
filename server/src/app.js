@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  COLORS, createSession, generateInviteCode, hashPassword, hashToken, randomColor,
+  COLORS, createSession, deviceName, generateInviteCode, hashPassword, hashToken, randomColor,
   requireMember, requireUser, verifyPassword,
 } from './auth.js';
 import { crudRouter } from './crud.js';
@@ -44,6 +44,7 @@ import { recipesRouter } from './recipes.js';
 import { requestsRouter } from './requests.js';
 import { RESOURCES } from './resources.js';
 
+const MAX_FAILED_LOGINS = 5;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 // Farbschemata der App – gleiche Namen wie in client/src/themes.ts
@@ -62,7 +63,7 @@ function cleanText(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
-export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeImporter, holidays = new HolidayService(), tuya = new TuyaClient(), updater = new ServerUpdate(), backup = new ServerBackup(), weather = new WeatherService(), geocoder = new Geocoder(), spotify = new SpotifyClient(), logoFinder = new LogoFinder(), formula1 = new Formula1Service(), calendarFetch = fetch, publicUrl = process.env.PUBLIC_URL, locateAutoTimeoutMs } = {}) {
+export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeImporter, holidays = new HolidayService(), tuya = new TuyaClient(), updater = new ServerUpdate(), backup = new ServerBackup(), weather = new WeatherService(), geocoder = new Geocoder(), spotify = new SpotifyClient(), logoFinder = new LogoFinder(), formula1 = new Formula1Service(), calendarFetch = fetch, inviteOnly = false, publicUrl = process.env.PUBLIC_URL, locateAutoTimeoutMs } = {}) {
   const app = express();
   const hub = new LiveHub();
   // für Hintergrundaufgaben in index.js (z. B. Kalender-Abgleich)
@@ -119,9 +120,9 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
     // Punkte & Belohnungen: im Menü für alle, sobald die Eltern sie eingeschaltet haben
     family.points_enabled = Boolean(family.points_enabled);
     family.members = db.prepare(
-      `SELECT u.id, u.name, u.color, u.initials, u.birthday, u.managed, m.role, m.joined_at FROM memberships m
+      `SELECT u.id, u.name, u.color, u.initials, u.birthday, u.managed, u.locked_at, m.role, m.joined_at FROM memberships m
        JOIN users u ON u.id = m.user_id WHERE m.family_id = ? ORDER BY m.joined_at, u.id`
-    ).all(familyId).map((m) => ({ ...m, managed: Boolean(m.managed) }));
+    ).all(familyId).map(({ locked_at, ...m }) => ({ ...m, managed: Boolean(m.managed), locked: Boolean(locked_at) }));
     return family;
   };
 
@@ -148,21 +149,74 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
     if (password.length < 8) return res.status(400).json({ error: 'Das Passwort muss mindestens 8 Zeichen haben' });
     if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email))
       return res.status(409).json({ error: 'Diese E-Mail-Adresse ist bereits registriert' });
+    // Registrieren nur mit Einladungscode – außer ganz am Anfang, solange es noch keine Familie gibt
+    const code = cleanText(req.body?.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const family = code ? db.prepare('SELECT id FROM families WHERE invite_code = ?').get(code) : null;
+    if (code && !family) return res.status(404).json({ error: 'Dieser Einladungscode ist ungültig' });
+    if (inviteOnly && !family && db.prepare('SELECT 1 FROM families LIMIT 1').get())
+      return res.status(403).json({ error: 'Zum Registrieren brauchst du einen Einladungscode von deiner Familie' });
 
     const { lastInsertRowid } = db
       .prepare('INSERT INTO users (name, email, password_hash, color) VALUES (?, ?, ?, ?)')
       .run(name, email, hashPassword(password), randomColor());
-    const token = createSession(db, Number(lastInsertRowid));
+    const userId = Number(lastInsertRowid);
+    if (family) joinFamily(family.id, userId, 'child');
+    const token = createSession(db, userId, deviceName(req.get('user-agent')));
     res.status(201).json({ token });
   });
 
   app.post('/api/auth/login', (req, res) => {
     const email = cleanText(req.body?.email, 200).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const user = db.prepare('SELECT id, password_hash, managed FROM users WHERE email = ?').get(email);
-    if (!user || user.managed || !verifyPassword(password, user.password_hash))
-      return res.status(401).json({ error: 'E-Mail oder Passwort ist falsch' });
-    res.json({ token: createSession(db, user.id) });
+    const user = db.prepare('SELECT id, name, password_hash, managed, failed_logins, locked_at FROM users WHERE email = ?').get(email);
+    if (!user || user.managed) return res.status(401).json({ error: 'E-Mail oder Passwort ist falsch' });
+    if (user.locked_at) {
+      // Einziger Admin ohne Vertretung: nach 60 Minuten von selbst wieder frei, sonst käme niemand mehr hinein
+      const otherAdmin = db.prepare(
+        `SELECT 1 FROM memberships m JOIN memberships o ON o.family_id = m.family_id AND o.role = 'admin' AND o.user_id != m.user_id
+         JOIN users u ON u.id = o.user_id AND u.locked_at IS NULL AND u.managed = 0 WHERE m.user_id = ?`
+      ).get(user.id);
+      const lockedMs = Date.now() - Date.parse(`${user.locked_at.replace(' ', 'T')}Z`);
+      if (otherAdmin || lockedMs < 60 * 60 * 1000)
+        return res.status(423).json({ error: otherAdmin
+          ? 'Dein Konto ist nach 5 falschen Passwörtern gesperrt. Ein Admin deiner Familie kann es in den Einstellungen wieder freigeben.'
+          : 'Dein Konto ist nach 5 falschen Passwörtern gesperrt. Versuche es in einer Stunde wieder.' });
+      db.prepare('UPDATE users SET locked_at = NULL, failed_logins = 0 WHERE id = ?').run(user.id);
+    }
+    if (!verifyPassword(password, user.password_hash)) {
+      const failed = (user.locked_at ? 0 : user.failed_logins) + 1;
+      if (failed >= MAX_FAILED_LOGINS) {
+        db.prepare("UPDATE users SET failed_logins = ?, locked_at = datetime('now') WHERE id = ?").run(failed, user.id);
+        notifyLocked(user);
+        return res.status(423).json({ error: 'Zu viele falsche Passwörter – dein Konto ist jetzt gesperrt. Ein Admin deiner Familie kann es wieder freigeben.' });
+      }
+      db.prepare('UPDATE users SET failed_logins = ? WHERE id = ?').run(failed, user.id);
+      const left = MAX_FAILED_LOGINS - failed;
+      return res.status(401).json({ error: `E-Mail oder Passwort ist falsch${left <= 2 ? ` – noch ${left} ${left === 1 ? 'Versuch' : 'Versuche'}, dann wird das Konto gesperrt` : ''}` });
+    }
+    db.prepare('UPDATE users SET failed_logins = 0 WHERE id = ?').run(user.id);
+    res.json({ token: createSession(db, user.id, deviceName(req.get('user-agent'))) });
+  });
+
+  // Admins der Familien benachrichtigen, wenn ein Konto gesperrt wurde
+  const notifyLocked = (user) => {
+    for (const { family_id } of db.prepare('SELECT family_id FROM memberships WHERE user_id = ?').all(user.id)) {
+      const admins = db.prepare("SELECT user_id FROM memberships WHERE family_id = ? AND role = 'admin' AND user_id != ?").all(family_id, user.id).map((r) => r.user_id);
+      if (admins.length) push?.notify(admins, { title: '🔒 Konto gesperrt', body: `${user.name}: 5 falsche Passwörter. In den Einstellungen unter Familie wieder freigeben.`, path: '/einstellungen#familie' });
+      hub.publish(family_id, 'family');
+    }
+  };
+
+  // Eigenes Passwort ändern – andere Geräte werden dabei abgemeldet
+  app.put('/api/me/password', auth, (req, res) => {
+    const current = typeof req.body?.current === 'string' ? req.body.current : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+    if (!verifyPassword(current, row.password_hash)) return res.status(400).json({ error: 'Das bisherige Passwort stimmt nicht' });
+    if (password.length < 8) return res.status(400).json({ error: 'Das Passwort muss mindestens 8 Zeichen haben' });
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), req.user.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, hashToken(req.token));
+    res.status(204).end();
   });
 
   app.post('/api/auth/logout', auth, (req, res) => {
@@ -363,6 +417,49 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
     db.prepare('UPDATE users SET email = ?, password_hash = ?, managed = 0 WHERE id = ?').run(email, hashPassword(password), userId);
     hub.publish(req.familyId, 'family');
     res.json(familyDetails(req.familyId));
+  });
+
+  // Admin: Passwort, Sperre und angemeldete Geräte eines Mitglieds mit eigenem Konto
+  const accountTarget = (req, res) => {
+    if (req.role !== 'admin') { res.status(403).json({ error: 'Nur Admins dürfen das' }); return null; }
+    const userId = Number(req.params.userId);
+    const user = membershipOf(req.familyId, userId) && db.prepare('SELECT id, managed FROM users WHERE id = ?').get(userId);
+    if (!user) { res.status(404).json({ error: 'Kein Mitglied dieser Familie' }); return null; }
+    if (user.managed) { res.status(400).json({ error: 'Diese Person hat noch kein eigenes Konto' }); return null; }
+    return user;
+  };
+  // Neues Passwort vergeben: entsperrt das Konto und meldet alle Geräte ab
+  app.put('/api/families/:familyId/members/:userId/password', auth, member, (req, res) => {
+    const user = accountTarget(req, res);
+    if (!user) return;
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 8) return res.status(400).json({ error: 'Das Passwort muss mindestens 8 Zeichen haben' });
+    db.prepare('UPDATE users SET password_hash = ?, failed_logins = 0, locked_at = NULL WHERE id = ?').run(hashPassword(password), user.id);
+    if (user.id === req.user.id) db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(user.id, hashToken(req.token));
+    else db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+    hub.publish(req.familyId, 'family');
+    res.json(familyDetails(req.familyId));
+  });
+  app.post('/api/families/:familyId/members/:userId/unlock', auth, member, (req, res) => {
+    const user = accountTarget(req, res);
+    if (!user) return;
+    db.prepare('UPDATE users SET failed_logins = 0, locked_at = NULL WHERE id = ?').run(user.id);
+    hub.publish(req.familyId, 'family');
+    res.json(familyDetails(req.familyId));
+  });
+  app.get('/api/families/:familyId/members/:userId/sessions', auth, member, (req, res) => {
+    const user = accountTarget(req, res);
+    if (!user) return;
+    const own = hashToken(req.token);
+    res.json(db.prepare('SELECT token_hash, device, created_at, last_seen FROM sessions WHERE user_id = ? ORDER BY COALESCE(last_seen, created_at) DESC').all(user.id)
+      .map(({ token_hash, ...s }) => ({ ...s, current: token_hash === own })));
+  });
+  // Überall abmelden (das eigene, gerade benutzte Gerät bleibt angemeldet)
+  app.delete('/api/families/:familyId/members/:userId/sessions', auth, member, (req, res) => {
+    const user = accountTarget(req, res);
+    if (!user) return;
+    const { changes } = db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(user.id, hashToken(req.token));
+    res.json({ removed: Number(changes) });
   });
 
   // Rolle ändern (Admin, Eltern, Kind) – nur Admins; bei Mitgliedern ohne Konto auch Name und Farbe; Kürzel bei allen

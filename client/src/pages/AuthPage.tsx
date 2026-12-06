@@ -10,6 +10,7 @@ export function AuthPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const [server, setServer] = useState(getServerUrl);
   // Mit voreingestellter Adresse bleibt das Feld versteckt, bis man bewusst einen anderen Server wählt
   const [editServer, setEditServer] = useState(() => !DEFAULT_SERVER || getServerUrl() !== DEFAULT_SERVER);
@@ -25,7 +26,7 @@ export function AuthPage() {
         setServer(url);
       }
       const path = mode === 'login' ? '/auth/login' : '/auth/register';
-      const body = mode === 'login' ? { email, password } : { name, email, password };
+      const body = mode === 'login' ? { email, password } : { name, email, password, code };
       const { token } = await api<{ token: string }>(path, { method: 'POST', body });
       await signIn(token);
     });
@@ -89,6 +90,13 @@ export function AuthPage() {
             <label>
               Dein Name
               <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+            </label>
+          )}
+          {mode === 'register' && (
+            <label>
+              Einladungscode
+              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoCapitalize="characters" autoCorrect="off" />
+              <small className="hint">Bekommst du von deiner Familie (Einstellungen → Familie). Nur wer eine neue Familie gründet, braucht keinen.</small>
             </label>
           )}
           <label>

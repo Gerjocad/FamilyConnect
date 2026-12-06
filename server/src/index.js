@@ -41,7 +41,7 @@ const updater = new ServerUpdate({ requestFile: process.env.UPDATE_REQUEST_FILE,
 // Musik über Spotify (optional, siehe deploy/SPOTIFY.md)
 const spotify = new SpotifyClient({ configFile: process.env.SPOTIFY_CONFIG ?? '/etc/familyconnect/spotify.json' });
 const backup = new ServerBackup({ requestFile: process.env.BACKUP_REQUEST_FILE });
-const app = createApp(db, { staticDir: join(root, 'client', 'dist'), push, appRelease, uploadDir, recipeImporter, tuya, updater, spotify, backup });
+const app = createApp(db, { staticDir: join(root, 'client', 'dist'), push, appRelease, uploadDir, recipeImporter, tuya, updater, spotify, backup, inviteOnly: true });
 if (backup.enabled) watchBackup(db, backup, push);
 // Morgen-Nachricht und Abendessen-Umfrage: jede Minute prüfen (Server läuft in deutscher Zeit)
 setInterval(() => void runRoutines(db, { push, publish: app.locals.publish, weather: app.locals.weather }).catch((err) => console.error('Tagesabläufe:', err.message)), 60 * 1000).unref();

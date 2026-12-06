@@ -20,20 +20,36 @@ export function hashToken(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export function createSession(db, userId) {
+/** Gerät aus dem User-Agent, z. B. „Android-App“, „Chrome (Windows)“ */
+export function deviceName(ua = '') {
+  if (/FamilyConnect|; wv\)/.test(ua)) return 'Android-App';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Silk/.test(ua) ? 'Silk' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  return os ? `${browser} (${os})` : browser;
+}
+
+export function createSession(db, userId, device = '') {
   const token = randomBytes(32).toString('hex');
-  db.prepare('INSERT INTO sessions (token_hash, user_id) VALUES (?, ?)').run(hashToken(token), userId);
+  db.prepare("INSERT INTO sessions (token_hash, user_id, device, last_seen) VALUES (?, ?, ?, datetime('now'))").run(hashToken(token), userId, device.slice(0, 80));
   return token;
 }
 
 export function userForToken(db, token) {
   if (!token) return null;
-  return db
+  const hash = hashToken(token);
+  const row = db
     .prepare(
-      `SELECT u.id, u.name, u.email, u.color, u.initials, u.theme, u.beta, u.dashboard FROM sessions s
+      `SELECT u.id, u.name, u.email, u.color, u.initials, u.theme, u.beta, u.dashboard, s.last_seen AS _seen FROM sessions s
        JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`
     )
-    .get(hashToken(token)) ?? null;
+    .get(hash);
+  if (!row) return null;
+  // „zuletzt benutzt“ für die Geräteliste – höchstens alle 10 Minuten schreiben
+  if (!row._seen || Date.now() - Date.parse(`${row._seen.replace(' ', 'T')}Z`) > 10 * 60 * 1000) {
+    db.prepare("UPDATE sessions SET last_seen = datetime('now') WHERE token_hash = ?").run(hash);
+  }
+  const { _seen, ...user } = row;
+  return user;
 }
 
 export function randomColor() {

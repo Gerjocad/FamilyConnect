@@ -14,6 +14,7 @@ import { ServerUpdateCard } from '../components/ServerUpdateCard';
 import { BackupCard } from '../components/BackupCard';
 import { WallDisplays } from '../components/WallDisplays';
 import { ManagedMemberDialog } from '../components/ManagedMemberDialog';
+import { PasswordDialog } from '../components/PasswordDialog';
 import { Icon } from '../components/Icon';
 import { WeatherPlace } from '../components/WeatherPlace';
 import { SettingsGroup } from '../components/SettingsGroup';
@@ -31,6 +32,7 @@ const COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#c2255c', '#7048e8', '#0c8599'
 export function SettingsPage() {
   const { user, family, refreshUser, setFamily, selectFamily, signOut } = useFamily();
   const me = family.members.find((m) => m.id === user.id);
+  const [changingPassword, setChangingPassword] = useState(false);
   const isAdmin = me?.role === 'admin';
   const [name, setName] = useState(user.name);
   const [myInitials, setMyInitials] = useState(user.initials ?? '');
@@ -228,6 +230,7 @@ export function SettingsPage() {
               <span className="member-name">
                 {m.name}{m.id === user.id && ' (du)'}
                 {m.managed && <small className="badge managed-badge">ohne Handy</small>}
+                {m.locked && <small className="badge locked-badge">🔒 gesperrt</small>}
               </span>
               <span className="spacer" />
               {isAdmin && (
@@ -409,7 +412,9 @@ export function SettingsPage() {
         <Icon name="right" size={18} />
       </Link>
 
+      <button className="button wide" onClick={() => setChangingPassword(true)}>🔑 Passwort ändern</button>
       <button className="button wide" onClick={() => void signOut()}><Icon name="logout" size={18} /> Abmelden</button>
+      {changingPassword && <PasswordDialog onClose={() => setChangingPassword(false)} />}
       {editingMember && <ManagedMemberDialog member={editingMember} onClose={() => setEditingMember(null)} />}
     </div>
   );

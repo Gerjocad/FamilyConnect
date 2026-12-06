@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Avatar, initials as nameInitials } from './Avatar';
 import { api } from '../api';
 import { useFamily } from '../session';
@@ -16,12 +16,12 @@ export function ManagedMemberDialog({ member, onClose }: { member: Member; onClo
   const [short, setShort] = useState(member.initials ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [mode, setMode] = useState<'edit' | 'account'>('edit');
+  const [mode, setMode] = useState<'edit' | 'account' | 'password'>('edit');
   const { busy, error, run } = useAsync();
   const path = `/families/${family.id}/members/${member.id}`;
 
   return (
-    <Modal title={mode === 'edit' ? member.name : `Zugang für ${member.name}`} onClose={onClose}>
+    <Modal title={mode === 'edit' ? member.name : mode === 'password' ? `Neues Passwort für ${member.name}` : `Zugang für ${member.name}`} onClose={onClose}>
       {mode === 'edit' ? (
         <form className="form" onSubmit={(e) => {
           e.preventDefault();
@@ -56,11 +56,34 @@ export function ManagedMemberDialog({ member, onClose }: { member: Member; onClo
             Hat jetzt ein Handy? Zugang einrichten
           </button>
           </>}
+          {!member.managed && <AccountSecurity member={member} onPassword={() => setMode('password')} />}
           {error && <p className="error">{error}</p>}
           <div className="form-actions">
             <span className="spacer" />
             <button type="button" className="button" onClick={onClose}>Abbrechen</button>
             <button className="button primary" disabled={busy}>Speichern</button>
+          </div>
+        </form>
+      ) : mode === 'password' ? (
+        <form className="form" onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            setFamily(await api<Family>(`${path}/password`, { method: 'PUT', body: { password } }));
+            onClose();
+          });
+        }}>
+          <p className="muted">
+            {member.name.split(' ')[0]} meldet sich danach mit diesem Passwort an. Das Konto wird dabei entsperrt und auf
+            allen Geräten abgemeldet. Sag {member.name.split(' ')[0]} das neue Passwort persönlich.
+          </p>
+          <label>Neues Passwort <span className="hint">(mind. 8 Zeichen)</span>
+            <input type="text" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} autoComplete="new-password" required autoFocus />
+          </label>
+          {error && <p className="error">{error}</p>}
+          <div className="form-actions">
+            <button type="button" className="button" onClick={() => setMode('edit')}>Zurück</button>
+            <span className="spacer" />
+            <button className="button primary" disabled={busy}>Passwort setzen</button>
           </div>
         </form>
       ) : (
@@ -88,5 +111,63 @@ export function ManagedMemberDialog({ member, onClose }: { member: Member; onClo
         </form>
       )}
     </Modal>
+  );
+}
+
+interface LoginSession { device: string; created_at: string; last_seen: string | null; current: boolean }
+
+const when = (sql: string | null) => {
+  if (!sql) return '';
+  const d = new Date(`${sql.replace(' ', 'T')}Z`);
+  return d.toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+/** Konto eines Mitglieds: Sperre aufheben, neues Passwort, angemeldete Geräte (nur Admins) */
+function AccountSecurity({ member, onPassword }: { member: Member; onPassword(): void }) {
+  const { family, setFamily } = useFamily();
+  const path = `/families/${family.id}/members/${member.id}`;
+  const [sessions, setSessions] = useState<LoginSession[] | null>(null);
+  const { busy, error, run } = useAsync();
+  useEffect(() => {
+    void api<LoginSession[]>(`${path}/sessions`).then(setSessions).catch(() => setSessions([]));
+  }, [path]);
+  const first = member.name.split(' ')[0];
+  return (
+    <div className="account-security">
+      <h4>Anmeldung</h4>
+      {member.locked && (
+        <div className="notice warn">
+          🔒 {first} ist nach 5 falschen Passwörtern gesperrt.
+          <button type="button" className="button small" disabled={busy}
+            onClick={() => void run(async () => setFamily(await api<Family>(`${path}/unlock`, { method: 'POST' })))}>
+            Freigeben
+          </button>
+        </div>
+      )}
+      <button type="button" className="link-button align-start" onClick={onPassword}>🔑 Neues Passwort vergeben</button>
+      <div className="field">
+        <span>Angemeldete Geräte</span>
+        {sessions === null ? <p className="hint">Wird geladen …</p> : sessions.length === 0 ? <p className="hint">Auf keinem Gerät angemeldet.</p> : (
+          <ul className="plain-list session-list">
+            {sessions.map((s, i) => (
+              <li key={i}>
+                <span>{s.device || 'Unbekanntes Gerät'}{s.current && ' (dieses Gerät)'}</span>
+                <small className="hint">zuletzt {when(s.last_seen ?? s.created_at)}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+        {sessions && sessions.some((s) => !s.current) && (
+          <button type="button" className="button small align-start" disabled={busy}
+            onClick={() => confirm(`${first} auf allen Geräten abmelden?`) && void run(async () => {
+              await api(`${path}/sessions`, { method: 'DELETE' });
+              setSessions(sessions.filter((s) => s.current));
+            })}>
+            Überall abmelden
+          </button>
+        )}
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }

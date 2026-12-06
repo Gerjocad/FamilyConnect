@@ -127,6 +127,12 @@ const ADDED_COLUMNS = [
   ['events', 'feed_id', 'INTEGER'],
   // Morgen-Nachricht: Uhrzeit (HH:MM) und an welchem Tag zuletzt geschickt
   ['users', 'morning_time', 'TEXT'],
+  // Anmeldung: Fehlversuche, Sperre (nach 5 Fehlversuchen, ein Admin gibt frei)
+  ['users', 'failed_logins', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'locked_at', 'TEXT'],
+  // Angemeldete Geräte
+  ['sessions', 'device', "TEXT NOT NULL DEFAULT ''"],
+  ['sessions', 'last_seen', 'TEXT'],
   ['users', 'morning_sent', 'TEXT'],
   // Abendessen-Umfrage: Start und Schluss (HH:MM); NULL = aus
   ['families', 'dinner_poll_time', 'TEXT'],
