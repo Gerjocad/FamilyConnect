@@ -127,3 +127,10 @@ machen.
 7. Rückwand aufsetzen – ihre vier Stifte drücken die Matrix nach vorn – und mit **4 Schrauben M2 × 8** (Senkkopf)
    **seitlich** festschrauben: je zwei links und rechts durch die Gehäusewand in die Blöcke der Rückwand. Das
    USB-Kabel kommt oben heraus.
+
+## Was die Punkte bedeuten (Firmware 2.2)
+
+- **Links unten lila:** keine WLAN-Verbindung, das Licht versucht es (alle 30 Sekunden neu).
+- **Links unten grün (10 Sekunden):** gerade mit dem WLAN verbunden.
+- **Rechts oben blau blinkend:** WLAN ist da, aber die Uhrzeit/Zeiten vom Server fehlen noch.
+- Bild um 180° drehen: Schalter in der App beim Schlaflicht (ab Firmware 2.1).

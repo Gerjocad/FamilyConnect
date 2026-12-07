@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.98',
+    date: '2026-12-07',
+    title: 'Schlaflicht: WLAN-Anzeige',
+    changes: [
+      'Firmware 2.2: Ein Punkt links unten leuchtet lila, solange das Licht kein WLAN hat, und nach dem Verbinden 10 Sekunden grün (per USB neu aufspielen, WLAN und Code bleiben erhalten)',
+    ],
+  },
+  {
     version: '1.97',
     date: '2026-12-07',
     title: 'Schlaflicht: Bild drehen',

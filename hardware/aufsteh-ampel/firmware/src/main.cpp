@@ -20,7 +20,7 @@
 #include <WiFiClientSecure.h>
 #include "einstellungen.h"
 
-#define FIRMWARE_VERSION "2.1"
+#define FIRMWARE_VERSION "2.2"
 
 #if defined(BOARD_C3)
 constexpr uint8_t PIN_BOOT = 9;
@@ -92,9 +92,22 @@ uint16_t led(uint8_t zeile, uint8_t spalte) {
   return zeile * 8 + spalte;
 }
 
+// WLAN-Anzeige: ein Pixel links unten – lila, solange keine Verbindung besteht, nach dem Verbinden 10 s grün
+constexpr uint32_t STATUS_LILA = 0x7800FF;
+constexpr uint32_t STATUS_GRUEN = 0x00FF00;
+constexpr uint8_t STATUS_HELL_MIN = 15;  // auch bei dunklem Mond (oder „aus“) noch zu sehen
+bool statusFarbe(uint32_t &farbe);       // weiter unten (braucht WLAN-Zustand)
+
+void statusSetzen() {
+  uint32_t c;
+  if (statusFarbe(c)) matrix.setPixelColor(led(7, 0), c);
+}
+
 // Bild zeichnen; ab_zeile: nur Zeilen ab hier (für das langsame Aufgehen)
 void zeichne(const char *bild[8], uint8_t helligkeit, int ab_zeile = 0, bool sonnenaufgang = false) {
-  matrix.setBrightness(helligkeit);
+  uint32_t c;
+  bool status = statusFarbe(c);
+  matrix.setBrightness(status ? max(helligkeit, STATUS_HELL_MIN) : helligkeit);
   matrix.clear();
   if (helligkeit > 0) {
     for (uint8_t z = 0; z < 8; z++) {
@@ -102,11 +115,17 @@ void zeichne(const char *bild[8], uint8_t helligkeit, int ab_zeile = 0, bool son
       for (uint8_t s = 0; s < 8; s++) matrix.setPixelColor(led(z, s), farbe(bild[z][s], sonnenaufgang));
     }
   }
+  if (status) matrix.setPixelColor(led(7, 0), c);
   matrix.show();
 }
 
 void aus() {
+  uint32_t c;
   matrix.clear();
+  if (statusFarbe(c)) {
+    matrix.setBrightness(STATUS_HELL_MIN);
+    matrix.setPixelColor(led(7, 0), c);
+  }
   matrix.show();
 }
 
@@ -256,16 +275,35 @@ void zeige(Phase p, float fortschritt) {
 // --- WLAN ---------------------------------------------------------------------------------
 uint32_t letzterWlanVersuch = 0;
 bool jetztVerbinden = false;
+uint32_t gruenBis = 0;
+
+bool statusFarbe(uint32_t &farbe) {
+  if (!configured()) return false;  // Vorführung ohne Einrichtung: kein Punkt
+  if (WiFi.status() != WL_CONNECTED) {
+    farbe = STATUS_LILA;
+    return true;
+  }
+  if (gruenBis && (int32_t)(gruenBis - millis()) > 0) {
+    farbe = STATUS_GRUEN;
+    return true;
+  }
+  return false;
+}
 
 void wlan() {
   if (WiFi.status() == WL_CONNECTED || !cfg.ssid.length()) return;
   Serial.printf("Verbinde mit WLAN „%s“ …\n", cfg.ssid.c_str());
+  // Lila Punkt sofort zeigen – während des Verbindens wird nicht neu gezeichnet
+  if (matrix.getBrightness() < STATUS_HELL_MIN) matrix.setBrightness(STATUS_HELL_MIN);
+  statusSetzen();
+  matrix.show();
   WiFi.mode(WIFI_STA);
   WiFi.begin(cfg.ssid.c_str(), cfg.pass.c_str());
   for (int i = 0; i < 60 && WiFi.status() != WL_CONNECTED; i++) delay(250);
   if (WiFi.status() == WL_CONNECTED) {
     Serial.printf("Verbunden, IP %s\n", WiFi.localIP().toString().c_str());
     letzterAbruf = 0;
+    gruenBis = millis() + 10000;
   } else {
     Serial.println("WLAN nicht erreicht – neuer Versuch in 30 s");
   }
@@ -386,6 +424,11 @@ void loop() {
     letzterWlanVersuch = now;
     wlan();
   }
+  // Verbindung (wieder) da – auch wenn der ESP32 sich selbst neu verbunden hat: 10 s grün
+  static bool warVerbunden = false;
+  bool verbunden = WiFi.status() == WL_CONNECTED;
+  if (verbunden && !warVerbunden) gruenBis = now + 10000;
+  warVerbunden = verbunden;
   if (configured() && WiFi.status() == WL_CONNECTED && (letzterAbruf == 0 || now - letzterAbruf > ABRUF_MS)) {
     letzterAbruf = now;
     abrufen();
@@ -401,10 +444,11 @@ void loop() {
     tasteBis = 0;
     vorfuehrung();
   } else if (!plan.gueltig) {
-    // noch keine Uhrzeit: blauer Punkt blinkt (verbinde …), daneben schwacher Mond
+    // noch keine Uhrzeit vom Server: blauer Punkt rechts oben blinkt, links unten der WLAN-Punkt
     matrix.setBrightness(20);
     matrix.clear();
     if ((now / 500) % 2) matrix.setPixelColor(led(0, 7), matrix.Color(0, 60, 255));
+    statusSetzen();
     matrix.show();
     aktuelleAnzeige = MOND_PHASE;
   } else if (plan.testBis && (int32_t)(plan.testBis - now) > 0) {
