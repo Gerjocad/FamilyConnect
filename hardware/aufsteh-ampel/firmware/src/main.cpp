@@ -20,7 +20,7 @@
 #include <WiFiClientSecure.h>
 #include "einstellungen.h"
 
-#define FIRMWARE_VERSION "2.0"
+#define FIRMWARE_VERSION "2.1"
 
 #if defined(BOARD_C3)
 constexpr uint8_t PIN_BOOT = 9;
@@ -35,6 +35,8 @@ constexpr uint32_t ABRUF_MS = 20000;
 
 Adafruit_NeoPixel matrix(64, MATRIX_PIN, NEO_GRB + NEO_KHZ800);
 Preferences prefs;
+// Bild um 180° drehen (Schalter in der App, im Gerät gespeichert)
+bool gedreht = false;
 
 // --- Bilder (8×8): jedes Zeichen ist ein Pixel ------------------------------------------
 //   R = rot   O = orange   Y = gelb   G = grün   . = aus
@@ -80,6 +82,10 @@ uint32_t farbe(char c, bool sonnenaufgang = false) {
 }
 
 uint16_t led(uint8_t zeile, uint8_t spalte) {
+  if (gedreht) {
+    zeile = 7 - zeile;
+    spalte = 7 - spalte;
+  }
   if (KOPFUEBER) zeile = 7 - zeile;
   if (SPIEGELN) spalte = 7 - spalte;
   if (ZICKZACK && (zeile % 2 == 1)) spalte = 7 - spalte;
@@ -115,6 +121,7 @@ void loadConfig() {
   cfg.pass = prefs.getString("pass", "");
   cfg.server = prefs.getString("server", "");
   cfg.code = prefs.getString("code", "");
+  gedreht = prefs.getBool("drehen", false);
   prefs.end();
 }
 
@@ -181,6 +188,13 @@ void abrufen() {
   }
   plan.sonne = doc["sun_brightness"] | 60;
   plan.mond = doc["moon_brightness"] | 30;
+  bool drehen = doc["rotate"] | false;
+  if (drehen != gedreht) {
+    gedreht = drehen;
+    prefs.begin("ampel", false);
+    prefs.putBool("drehen", gedreht);
+    prefs.end();
+  }
   JsonVariant test = doc["test"];
   if (!test.isNull()) {
     int p = phaseIndex(test["show"] | "");

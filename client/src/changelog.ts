@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.97',
+    date: '2026-12-07',
+    title: 'Schlaflicht: Bild drehen',
+    changes: [
+      'Neuer Schalter „Bild um 180° drehen“ beim Schlaflicht – braucht einmal die neue Firmware 2.1 (per USB aufspielen, WLAN und Code bleiben erhalten)',
+    ],
+  },
+  {
     version: '1.96',
     date: '2026-12-06',
     title: 'Offline nutzen',

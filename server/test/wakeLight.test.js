@@ -72,6 +72,9 @@ test('Schlaflicht anlegen, einstellen, Gerät holt den Plan', async () => {
   assert.equal(plan.nights[0].sun, weekend ? 7 * 60 + 30 : 6 * 60 + 40);
   assert.equal(plan.sun_brightness, 70);
   assert.equal(plan.test, null);
+  assert.equal(plan.rotate, false);
+  await api(`${path}/${light.id}`, { token: mama, method: 'PATCH', body: { rotate: true } });
+  assert.equal((await (await fetch(`${base}/wake-light/${light.token}?v=1.0`)).json()).rotate, true);
 
   await api(`${path}/${light.id}/test`, { token: mama, method: 'POST', body: { show: 'sun' } });
   const withTest = await (await fetch(`${base}/wake-light/${light.token}`)).json();

@@ -105,6 +105,14 @@ function LightCard({ light, onUpdate, onTest, onRemove }: {
       <Brightness label="🌙 Mond in der Nacht" value={light.moon_brightness} min={0} onSave={(v) => void run(() => onUpdate({ moon_brightness: v }))} />
       <small className="hint">Mond auf „aus“ = nachts ganz dunkel. Zum Einstellen unten eine Vorschau starten – das Licht übernimmt Änderungen nach spätestens 20 Sekunden.</small>
 
+      <label className="check-row">
+        <input type="checkbox" checked={light.rotate} onChange={(e) => void run(() => onUpdate({ rotate: e.target.checked }))} />
+        Bild um 180° drehen
+      </label>
+      {light.rotate && light.firmware && light.firmware < '2.1' && (
+        <small className="hint">Braucht die neue Firmware 2.1 – einmal <Link to={`/schlaflicht/${light.id}/einrichten`}>per USB neu aufspielen</Link> (WLAN und Code bleiben erhalten).</small>
+      )}
+
       <h3>Vorschau am Licht (1 Minute)</h3>
       <div className="wake-preview">
         {(['moon', 'dawn', 'sun', 'off'] as Phase[]).map((p) => (

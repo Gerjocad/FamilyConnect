@@ -94,6 +94,7 @@ export function wakeLightRouter(db, { auth, member, holidays, publish }) {
       holidays_free: Boolean(light.holidays_free),
       sun_brightness: light.sun_brightness,
       moon_brightness: light.moon_brightness,
+      rotate: Boolean(light.rotate),
       last_seen_at: light.last_seen_at,
       online: Boolean(light.last_seen_at && Date.now() - Date.parse(`${light.last_seen_at}Z`) < ONLINE_MS),
       firmware: light.firmware,
@@ -142,6 +143,7 @@ export function wakeLightRouter(db, { auth, member, holidays, publish }) {
       for (const f of FIELDS) set[`${kind}_${f}`] = b[kind][f];
     }
     if (b.holidays_free !== undefined) set.holidays_free = b.holidays_free ? 1 : 0;
+    if (b.rotate !== undefined) set.rotate = b.rotate ? 1 : 0;
     for (const key of ['sun_brightness', 'moon_brightness']) {
       if (b[key] === undefined) continue;
       if (!Number.isInteger(b[key]) || b[key] < 0 || b[key] > 100) return res.status(400).json({ error: 'Helligkeit: 0 bis 100 %' });
@@ -185,6 +187,7 @@ export function wakeLightRouter(db, { auth, member, holidays, publish }) {
       nights: [today, tomorrow].map(({ date, moon, dawn, sun, off }) => ({ date, moon, dawn, sun, off })),
       sun_brightness: light.sun_brightness,
       moon_brightness: light.moon_brightness,
+      rotate: Boolean(light.rotate),
       test: testOf(light),
     });
   });

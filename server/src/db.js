@@ -130,6 +130,8 @@ const ADDED_COLUMNS = [
   // Anmeldung: Fehlversuche, Sperre (nach 5 Fehlversuchen, ein Admin gibt frei)
   // Schule: Zeiten der Schulstunden (JSON-Liste [{start, end}])
   ['families', 'school_periods', 'TEXT'],
+  // Schlaflicht: Bild um 180° drehen (Matrix steckt andersherum im Gehäuse)
+  ['wake_lights', 'rotate', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'failed_logins', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'locked_at', 'TEXT'],
   // Angemeldete Geräte

@@ -17,6 +17,8 @@ export interface WakeLight {
   holidays_free: boolean;
   sun_brightness: number;
   moon_brightness: number;
+  /** Bild um 180° gedreht (ab Firmware 2.1) */
+  rotate: boolean;
   last_seen_at: string | null;
   online: boolean;
   firmware: string | null;
