@@ -452,8 +452,16 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
     const user = accountTarget(req, res);
     if (!user) return;
     const own = hashToken(req.token);
-    res.json(db.prepare('SELECT token_hash, device, created_at, last_seen FROM sessions WHERE user_id = ? ORDER BY COALESCE(last_seen, created_at) DESC').all(user.id)
+    res.json(db.prepare('SELECT rowid AS id, token_hash, device, created_at, last_seen FROM sessions WHERE user_id = ? ORDER BY COALESCE(last_seen, created_at) DESC').all(user.id)
       .map(({ token_hash, ...s }) => ({ ...s, current: token_hash === own })));
+  });
+  // Ein einzelnes Gerät abmelden
+  app.delete('/api/families/:familyId/members/:userId/sessions/:sessionId', auth, member, (req, res) => {
+    const user = accountTarget(req, res);
+    if (!user) return;
+    const { changes } = db.prepare('DELETE FROM sessions WHERE rowid = ? AND user_id = ? AND token_hash != ?')
+      .run(Number(req.params.sessionId), user.id, hashToken(req.token));
+    res.status(changes ? 204 : 404).end();
   });
   // Überall abmelden (das eigene, gerade benutzte Gerät bleibt angemeldet)
   app.delete('/api/families/:familyId/members/:userId/sessions', auth, member, (req, res) => {

@@ -3,6 +3,7 @@ import { Avatar, initials as nameInitials } from './Avatar';
 import { api } from '../api';
 import { useFamily } from '../session';
 import type { Family, Member } from '../types';
+import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { useAsync } from './useAsync';
 
@@ -114,7 +115,7 @@ export function ManagedMemberDialog({ member, onClose }: { member: Member; onClo
   );
 }
 
-interface LoginSession { device: string; created_at: string; last_seen: string | null; current: boolean }
+interface LoginSession { id: number; device: string; created_at: string; last_seen: string | null; current: boolean }
 
 const when = (sql: string | null) => {
   if (!sql) return '';
@@ -149,10 +150,19 @@ function AccountSecurity({ member, onPassword }: { member: Member; onPassword():
         <span>Angemeldete Geräte</span>
         {sessions === null ? <p className="hint">Wird geladen …</p> : sessions.length === 0 ? <p className="hint">Auf keinem Gerät angemeldet.</p> : (
           <ul className="plain-list session-list">
-            {sessions.map((s, i) => (
-              <li key={i}>
-                <span>{s.device || 'Unbekanntes Gerät'}{s.current && ' (dieses Gerät)'}</span>
+            {sessions.map((s) => (
+              <li key={s.id}>
+                <span className="session-name">{s.device || 'Unbekanntes Gerät'}{s.current && ' (dieses Gerät)'}</span>
                 <small className="hint">zuletzt {when(s.last_seen ?? s.created_at)}</small>
+                {!s.current && (
+                  <button type="button" className="icon-button subtle" aria-label={`${s.device || 'Gerät'} abmelden`} disabled={busy}
+                    onClick={() => confirm(`${s.device || 'Dieses Gerät'} abmelden?`) && void run(async () => {
+                      await api(`${path}/sessions/${s.id}`, { method: 'DELETE' });
+                      setSessions(sessions.filter((x) => x.id !== s.id));
+                    })}>
+                    <Icon name="trash" size={16} />
+                  </button>
+                )}
               </li>
             ))}
           </ul>

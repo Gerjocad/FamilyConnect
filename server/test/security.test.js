@@ -74,6 +74,8 @@ describe('Anmeldung absichern', () => {
     const { data: list } = await api(`/families/${fid}/members/${papaId}/sessions`, { token: mama });
     assert.ok(list.length >= 2);
     assert.equal(list[0].device, 'Chrome (Android)');
+    assert.equal((await api(`/families/${fid}/members/${papaId}/sessions/${list[0].id}`, { token: mama, method: 'DELETE' })).status, 204);
+    assert.equal((await api(`/families/${fid}/members/${papaId}/sessions`, { token: mama })).data.length, list.length - 1);
     assert.equal((await api(`/families/${fid}/members/${papaId}/sessions`, { token: mama, method: 'DELETE' })).status, 200);
     assert.equal((await api('/me', { token: papa })).status, 401);
     assert.equal((await api(`/families/${fid}/members/${papaId}/password`, { token: mama, method: 'PUT', body: { password: 'kurz' } })).status, 400);

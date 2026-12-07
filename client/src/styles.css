@@ -1553,7 +1553,8 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .account-security { border-top: 1px solid var(--border, #ddd); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .account-security h4 { margin: 0; }
 .account-security .notice { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: #fff4e5; color: #8a4b00; }
-.session-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.session-list li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.session-list .session-name { flex: 1; min-width: 0; }
 .session-list li small { white-space: nowrap; }
 
 /* Schule: Stundenplan */

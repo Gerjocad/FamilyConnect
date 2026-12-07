@@ -17,6 +17,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: 'Schlaflicht: Bild drehen',
     changes: [
       'Neuer Schalter „Bild um 180° drehen“ beim Schlaflicht – braucht einmal die neue Firmware 2.1 (per USB aufspielen, WLAN und Code bleiben erhalten)',
+      'Admins können bei einem Mitglied auch einzelne angemeldete Geräte abmelden (🗑 neben dem Gerät)',
     ],
   },
   {
