@@ -48,13 +48,15 @@ function BudgetDash() {
       </header>
       {budgets.map((b) => {
         const spent = state.spending.filter((x) => x.entry_id === b.id).reduce((a, x) => a + x.amount, 0);
-        const rest = b.amount - spent;
-        const pct = Math.min(100, Math.round((spent / Math.max(1, b.amount)) * 100));
+        // inkl. Übertrag aus dem Vormonat (Rest „mitnehmen“)
+        const total = b.amount + (state.budget_carry?.[b.id] ?? 0);
+        const rest = total - spent;
+        const pct = Math.min(100, Math.round((spent / Math.max(1, total)) * 100));
         return (
           <div key={b.id} className="budget-dash-item">
             <div className="budget-dash-main">
               <span className={`budget-dash-rest ${rest < 0 ? 'negative' : ''}`}>{rest >= 0 ? euro(rest) : `− ${euro(-rest)}`}</span>
-              <span className="muted">{rest >= 0 ? 'noch übrig' : 'drüber'} · {b.title} {euro(b.amount)}</span>
+              <span className="muted">{rest >= 0 ? 'noch übrig' : 'drüber'} · {b.title} {euro(total)}</span>
             </div>
             <div className={`budget-bar ${rest < 0 ? 'over' : pct > 85 ? 'tight' : ''}`}><span style={{ width: `${pct}%` }} /></div>
             {rest > 0 && <small className="muted">≈ {euro(Math.floor(rest / daysLeft))} pro Tag für die restlichen {daysLeft} Tage</small>}

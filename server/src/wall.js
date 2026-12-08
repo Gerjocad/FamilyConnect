@@ -8,7 +8,7 @@ import { violations } from './climate.js';
 import { localKey, localStamp, occurrences } from './occurrences.js';
 import { RESOURCES } from './resources.js';
 import { wallHiddenFeedIds } from './calendarFeeds.js';
-import { activeIn } from './finance.js';
+import { activeIn, budgetCarries } from './finance.js';
 import { TuyaError } from './tuya.js';
 
 const EVENTS = RESOURCES.find((r) => r.path === 'events');
@@ -278,12 +278,14 @@ export function wallRouter(db, { auth, member, hub, weather, tuya, holidays, for
 
     // Haushaltsgeld: wie viel ist diesen Monat noch übrig (Finanzen → Budget)
     const month = localKey(now).slice(0, 7);
+    const carries = budgetCarries(db, familyId, month);
     const budget = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND budget = 1').all(familyId)
       .filter((e) => activeIn(e, month))
       .map((e) => ({
         id: e.id,
         title: e.title,
-        amount: e.amount,
+        // Budget plus Übertrag aus dem Vormonat (wenn der Rest mitgenommen wird)
+        amount: e.amount + (carries.get(e.id) ?? 0),
         spent: db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM finance_spending WHERE entry_id = ? AND substr(date, 1, 7) = ?").get(e.id, month).s,
       }));
 

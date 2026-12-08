@@ -340,3 +340,32 @@ describe('Finanzen: Extrakonten', () => {
     assert.equal((await get()).length, 1);
   });
 });
+
+describe('Finanzen: Rest vom Budget', () => {
+  test('in den nächsten Monat mitnehmen oder aufs Sparkonto', async () => {
+    const tok = (await api('/auth/register', { method: 'POST', body: { name: 'Rest', email: 'rest@geld7.test', password: 'geheim123' } })).data.token;
+    const { data: fam } = await api('/families', { token: tok, method: 'POST', body: { name: 'F' } });
+    const f = `/families/${fam.id}/finance`;
+    const now = new Date();
+    const m0 = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const m1 = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
+    const after = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+    const m2 = `${after.getFullYear()}-${String(after.getMonth() + 1).padStart(2, '0')}`;
+    const { data: food } = await api(`${f}/entries`, { token: tok, method: 'POST', body: { owner_id: null, kind: 'expense', title: 'Lebensmittel', amount: 60000, interval: 'monthly', budget: true, rest_mode: 'carry' } });
+    assert.equal(food.rest_mode, 'carry');
+    assert.equal(food.carry_since, m0);
+    const { data: fun } = await api(`${f}/entries`, { token: tok, method: 'POST', body: { owner_id: null, kind: 'expense', title: 'Freizeit', amount: 10000, interval: 'monthly', budget: true } });
+    assert.equal(fun.rest_mode, 'savings');
+    await api(`${f}/spending`, { token: tok, method: 'POST', body: { entry_id: food.id, date: `${m0}-05`, amount: 59000, note: '' } });
+    const carry = async (m) => (await api(`${f}?month=${m}`, { token: tok })).data.budget_carry;
+    assert.deepEqual(await carry(m0), {}, 'im ersten Monat noch kein Übertrag');
+    assert.equal((await carry(m1))[food.id], 1000, '10 € übrig → nächsten Monat 10 € mehr');
+    assert.equal((await carry(m1))[fun.id], undefined, 'Sparkonto-Budget ohne Übertrag');
+    await api(`${f}/spending`, { token: tok, method: 'POST', body: { entry_id: food.id, date: `${m1}-03`, amount: 62000, note: '' } });
+    assert.equal((await carry(m2))[food.id], -1000, 'überzogen → im Monat darauf weniger');
+    // zurück auf Sparkonto: kein Übertrag mehr
+    await api(`${f}/entries/${food.id}`, { token: tok, method: 'PATCH', body: { rest_mode: 'savings' } });
+    assert.equal((await carry(m1))[food.id], undefined);
+  });
+});

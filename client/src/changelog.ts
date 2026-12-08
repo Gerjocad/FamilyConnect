@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0',
+    date: '2026-12-08',
+    title: 'Budgets: Rest aufs Sparkonto oder in den nächsten Monat',
+    changes: [
+      'Pro Budget wählbar, was am Monatsende übrig ist: 🐷 aufs Sparkonto – erst nach deiner Bestätigung („Überweisung bestätigen“) – oder ➡️ in den nächsten Monat mitnehmen',
+      'Mitnehmen: 10 € übrig im Dezember → im Januar 10 € mehr; wer überzieht, hat im nächsten Monat entsprechend weniger',
+      'Der Übertrag zählt überall mit: Finanzen, Übersicht und Wanddisplay',
+    ],
+  },
+  {
     version: '1.99',
     date: '2026-12-08',
     title: 'Finanzen: eigene Extrakonten fürs Ersparte',

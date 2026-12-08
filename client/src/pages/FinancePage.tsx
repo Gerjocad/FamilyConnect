@@ -277,6 +277,7 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
   const [priv, setPriv] = useState(entry?.private ?? false);
   const [treatment, setTreatment] = useState<Treatment>(entry?.treatment ?? 'personal');
   const [budget, setBudget] = useState(entry?.budget ?? draft.budget ?? false);
+  const [restMode, setRestMode] = useState<'savings' | 'carry'>(entry?.rest_mode ?? 'savings');
   const [rates, setRates] = useState<{ date: string; amount: string }[]>(
     entry?.schedule?.map((p) => ({ date: p.date, amount: (p.amount / 100).toFixed(2).replace('.', ',') })) ?? [{ date: `${shownMonth}-01`, amount: '' }],
   );
@@ -306,6 +307,7 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
         private: priv && treatment !== 'family',
         treatment: owner !== null && kind === 'expense' ? treatment : 'personal',
         budget: owner === null && kind === 'expense' && interval === 'monthly' && budget,
+        rest_mode: restMode,
         valid_until: until || null,
         schedule: interval === 'plan' ? planRates.map((x) => ({ date: x.date, amount: x.amount! })) : null,
       };
@@ -384,8 +386,17 @@ function EntryForm({ draft, state, month: shownMonth, onSave, onDelete, onClose 
         )}
         {owner === null && kind === 'expense' && interval === 'monthly' && (
           <label className="checkbox">
-            <input type="checkbox" checked={budget} onChange={(e) => setBudget(e.target.checked)} /> Budget (wie Lebensmittel): Ausgaben im Monat eintragen – was übrig bleibt, kommt aufs Sparkonto
+            <input type="checkbox" checked={budget} onChange={(e) => setBudget(e.target.checked)} /> Budget (wie Lebensmittel): Ausgaben im Monat eintragen
           </label>
+        )}
+        {owner === null && kind === 'expense' && interval === 'monthly' && budget && (
+          <div className="field">
+            <span>Was am Monatsende übrig ist</span>
+            <label className={`treatment-option ${restMode === 'savings' ? 'on' : ''}`}><input type="radio" checked={restMode === 'savings'} onChange={() => setRestMode('savings')} />
+              <span><b>🐷 Aufs Sparkonto</b><small className="muted">erst, wenn ich die Überweisung bestätige</small></span></label>
+            <label className={`treatment-option ${restMode === 'carry' ? 'on' : ''}`}><input type="radio" checked={restMode === 'carry'} onChange={() => setRestMode('carry')} />
+              <span><b>➡️ In den nächsten Monat mitnehmen</b><small className="muted">10 € übrig → nächsten Monat 10 € mehr; ein Minus wird abgezogen</small></span></label>
+          </div>
         )}
         {kind === 'expense' && owner !== null && (
           <fieldset className="plain-fieldset treatment">
@@ -642,15 +653,20 @@ function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
   useEffect(() => setDate(today.startsWith(month) ? today : `${month}-01`), [month, today]);
   const { busy, error, run } = useAsync();
   const running = month >= thisMonth();
-  const rests = budgets.map((b) => b.amount - state.spending.filter((x) => x.entry_id === b.id).reduce((a, x) => a + x.amount, 0));
-  const savings = rests.reduce((a, v) => a + Math.max(0, v), 0);
+  // verfügbar = Budget + Übertrag aus dem Vormonat (nur bei „mitnehmen“)
+  const carryOf = (b: FinanceEntry) => state.budget_carry[b.id] ?? 0;
+  const available = budgets.map((b) => b.amount + carryOf(b));
+  const rests = budgets.map((b, i) => available[i] - state.spending.filter((x) => x.entry_id === b.id).reduce((a, x) => a + x.amount, 0));
+  // aufs Sparkonto nur die Budgets mit „Sparkonto“
+  const savings = rests.reduce((a, v, i) => a + (budgets[i].rest_mode === 'carry' ? 0 : Math.max(0, v)), 0);
+  const anySavings = budgets.some((b) => b.rest_mode !== 'carry');
   const saved = state.checks.find((c) => c.key === 'savings');
 
   if (!budgets.length) {
     return (
       <section className="card budget-card">
         <h2>🛒 Budgets</h2>
-        <p className="muted">Feste Budgets, z. B. 600 € im Monat für Lebensmittel, 80 € Drogerie oder 100 € Freizeit: Ausgaben eintragen, und was am Monatsende übrig ist, kommt aufs Sparkonto.</p>
+        <p className="muted">Feste Budgets, z. B. 600 € im Monat für Lebensmittel, 80 € Drogerie oder 100 € Freizeit: Ausgaben eintragen. Was am Monatsende übrig ist, geht nach deiner Bestätigung aufs Sparkonto oder wird in den nächsten Monat mitgenommen – pro Budget wählbar.</p>
         <button type="button" className="button" onClick={() => onEdit({ owner_id: null, kind: 'expense', budget: true })}><Icon name="plus" size={16} /> Budget anlegen</button>
       </section>
     );
@@ -663,17 +679,24 @@ function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
         <button type="button" className="button small" onClick={() => onEdit({ owner_id: null, kind: 'expense', budget: true })}><Icon name="plus" size={14} /> Budget</button>
       </header>
       {budgets.map((b, i) => {
-        const spent = b.amount - rests[i];
+        const spent = available[i] - rests[i];
         const list = state.spending.filter((x) => x.entry_id === b.id);
-        const pct = Math.min(100, Math.round((spent / Math.max(1, b.amount)) * 100));
+        const pct = Math.min(100, Math.round((spent / Math.max(1, available[i])) * 100));
+        const carry = carryOf(b);
         return (
           <div key={b.id} className="budget">
             <div className="budget-head">
               <button type="button" className="link-button" onClick={() => onEdit({ entry: b, owner_id: null, kind: 'expense' })}><strong>{b.title}</strong></button>
-              <span className={rests[i] < 0 ? 'negative' : ''}>{euro(spent)} von {euro(b.amount)}</span>
+              <span className={rests[i] < 0 ? 'negative' : ''}>{euro(spent)} von {euro(available[i])}</span>
             </div>
+            {carry !== 0 && (
+              <small className="muted budget-carry">{euro(b.amount)} {carry > 0 ? '+' : '−'} {euro(Math.abs(carry))} {carry > 0 ? 'übrig' : 'überzogen'} aus {SHORT_MONTH(shiftMonth(month, -1))}</small>
+            )}
             <div className={`budget-bar ${rests[i] < 0 ? 'over' : pct > 85 ? 'tight' : ''}`}><span style={{ width: `${pct}%` }} /></div>
-            <p className="budget-rest">{rests[i] >= 0 ? <>Noch <b>{euro(rests[i])}</b> übrig</> : <><b className="negative">{euro(-rests[i])} drüber</b></>}</p>
+            <p className="budget-rest">
+              {rests[i] >= 0 ? <>Noch <b>{euro(rests[i])}</b> übrig</> : <><b className="negative">{euro(-rests[i])} drüber</b></>}
+              <small className="muted"> · Rest {b.rest_mode === 'carry' ? '➡️ in den nächsten Monat' : '🐷 aufs Sparkonto'}</small>
+            </p>
             {open === b.id ? (
               <form className="budget-add" onSubmit={(e) => {
                 e.preventDefault();
@@ -712,12 +735,19 @@ function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
           </div>
         );
       })}
+      {anySavings && (
       <div className={`budget-savings ${saved ? 'done' : ''}`}>
-        <span>🐷 {running && month === thisMonth() ? 'Stand jetzt fürs Sparkonto' : 'Aufs Sparkonto'}: <b>{euro(savings)}</b></span>
-        <label className="checkbox">
-          <input type="checkbox" checked={Boolean(saved)} disabled={savings === 0 && !saved} onChange={(e) => void run(() => onCheck('savings', e.target.checked, savings))} /> überwiesen
-        </label>
+        <span>🐷 {running && month === thisMonth() ? 'Stand jetzt fürs Sparkonto' : 'Aufs Sparkonto'}: <b>{euro(saved ? saved.amount : savings)}</b></span>
+        {saved ? (
+          <span className="budget-confirmed">✓ bestätigt <button type="button" className="link-button" onClick={() => void run(() => onCheck('savings', false))}>zurücknehmen</button></span>
+        ) : (
+          <button type="button" className="button small" disabled={savings === 0}
+            onClick={() => confirm(`${euro(savings)} vom Haushaltsgeld-Rest (${SHORT_MONTH(month)}) aufs Sparkonto überwiesen?`) && void run(() => onCheck('savings', true, savings))}>
+            Überweisung bestätigen
+          </button>
+        )}
       </div>
+      )}
       {saved && saved.amount !== savings && <p className="hint">Überwiesen wurden {euro(saved.amount)} – inzwischen sind es {euro(savings)}.</p>}
       {error && <p className="error">{error}</p>}
     </section>
@@ -868,8 +898,8 @@ function SavingsDialog({ saving, defaultName, onClose, onSave, onRemove }: {
         <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} required /></label>
         <div className="field">
           <span>Jeden Monat überweisen</span>
-          <label className="checkbox"><input type="radio" checked={mode === 'rest'} onChange={() => setMode('rest')} /> was bei mir frei bleibt</label>
-          <label className="checkbox"><input type="radio" checked={mode === 'fixed'} onChange={() => setMode('fixed')} /> fester Betrag</label>
+          <label className={`treatment-option ${mode === 'rest' ? 'on' : ''}`}><input type="radio" checked={mode === 'rest'} onChange={() => setMode('rest')} /><span>was bei mir frei bleibt</span></label>
+          <label className={`treatment-option ${mode === 'fixed' ? 'on' : ''}`}><input type="radio" checked={mode === 'fixed'} onChange={() => setMode('fixed')} /><span>fester Betrag</span></label>
         </div>
         {mode === 'fixed' && (
           <label>Betrag im Monat (€)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="z. B. 200" /></label>

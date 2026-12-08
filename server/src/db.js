@@ -132,6 +132,9 @@ const ADDED_COLUMNS = [
   ['families', 'school_periods', 'TEXT'],
   // Schlaflicht: Bild um 180° drehen (Matrix steckt andersherum im Gehäuse)
   ['wake_lights', 'rotate', 'INTEGER NOT NULL DEFAULT 0'],
+  // Budget: Rest am Monatsende aufs Sparkonto (savings, nach Bestätigung) oder in den nächsten Monat (carry, ab carry_since)
+  ['finance_entries', 'rest_mode', "TEXT NOT NULL DEFAULT 'savings'"],
+  ['finance_entries', 'carry_since', 'TEXT'],
   ['users', 'failed_logins', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'locked_at', 'TEXT'],
   // Angemeldete Geräte

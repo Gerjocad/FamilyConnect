@@ -30,6 +30,9 @@ export interface FinanceEntry {
   due_month: number | null;
   /** Haushaltsgeld: echte Einkäufe werden darauf gebucht, der Rest kommt aufs Sparkonto */
   budget: boolean;
+  /** Rest vom Budget: aufs Sparkonto (nach Bestätigung) oder in den nächsten Monat mitnehmen */
+  rest_mode?: 'savings' | 'carry';
+  carry_since?: string | null;
   /** Raten (interval 'plan'): jede Rate zählt in ihrem Monat */
   schedule: Installment[] | null;
   /** Ausgabe vom privaten Konto: personal (vom frei Verfügbaren) | fixed (eigene Fixkosten) | family (Familienkosten) */
@@ -77,6 +80,8 @@ export interface FinanceSavings {
 }
 
 export interface FinanceState {
+  /** Übertrag aus den Vormonaten je Budget (Cent, auch negativ) */
+  budget_carry: Record<string, number>;
   savings: FinanceSavings[];
   people: { id: number; name: string }[];
   settings: { mode: FinanceMode; shares: Record<string, number> };

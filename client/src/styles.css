@@ -1613,3 +1613,6 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .savings-card .savings-balance { margin-left: 0; }
 .savings-card .transfer-list li { flex-wrap: wrap; }
 .savings-card .transfer-side { flex-direction: row; align-items: center; justify-content: flex-end; gap: 12px; width: 100%; }
+
+.budget-carry { display: block; margin-top: 2px; }
+.budget-confirmed { color: var(--accent-strong); font-weight: 600; }

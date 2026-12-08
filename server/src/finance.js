@@ -10,7 +10,8 @@
 // schließt den alten Eintrag im Februar ab und legt einen neuen ab März an – frühere Monate bleiben richtig.
 // Vierteljährliche/halbjährliche/jährliche Zahlungen haben einen Abbuchungsmonat (`due_month` 1–12).
 // Haushaltsgeld: gemeinsame Ausgaben mit `budget` – darauf werden die echten Einkäufe gebucht (finance_spending);
-// was am Monatsende übrig ist, kommt aufs Sparkonto. Abhaken (Überweisung, Sparkonto) in finance_checks.
+// was am Monatsende übrig ist, kommt – je Budget wählbar – nach Bestätigung aufs Sparkonto (rest_mode 'savings')
+// oder wird auf den nächsten Monat angerechnet (rest_mode 'carry', ab dem Monat carry_since; auch ein Minus). Abhaken (Überweisung, Sparkonto) in finance_checks.
 // Extrakonten (finance_savings, nur für ihre Besitzerin/ihren Besitzer sichtbar): monatlich das, was übrig bleibt
 // („rest“), oder ein fester Betrag; abgehakt wird der wirklich überwiesene Betrag (saving:<id>),
 // Kontostand = Startstand + alle abgehakten Beträge.
@@ -170,12 +171,35 @@ export function savingsOf(db, familyId, userId, summary, month) {
   });
 }
 
+/**
+ * Übertrag aus den Vormonaten je Budget (nur „in den nächsten Monat“): Map entryId → Cent, auch negativ.
+ * Budgets gleichen Namens zählen als eins (bei „ab Monat ändern“ entsteht ein neuer Eintrag).
+ */
+export function budgetCarries(db, familyId, month) {
+  const budgets = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND budget = 1').all(familyId);
+  const spentIn = db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM finance_spending WHERE entry_id = ? AND substr(date, 1, 7) = ?");
+  const result = new Map();
+  for (const e of budgets) {
+    if (!activeIn(e, month) || e.rest_mode !== 'carry' || !e.carry_since || e.carry_since >= month) continue;
+    const group = budgets.filter((g) => g.title.trim().toLowerCase() === e.title.trim().toLowerCase());
+    let carry = 0;
+    for (let m = e.carry_since; m < month; m = shiftMonth(m, 1)) {
+      const amount = group.reduce((a, g) => a + monthly(g, m), 0);
+      if (!amount) continue;
+      const spent = group.reduce((a, g) => a + Number(spentIn.get(g.id, m).s), 0);
+      carry += amount - spent;
+    }
+    result.set(e.id, carry);
+  }
+  return result;
+}
+
 export function financeRouter(db, { auth, member, publish }) {
   const router = Router();
   const base = '/api/families/:familyId/finance';
   const managers = (req, res, next) => (isManager(req.role) ? next() : res.status(403).json({ error: 'Finanzen sehen nur Eltern und Admins' }));
   const serialize = (e) => ({ ...e, private: Boolean(e.private), budget: Boolean(e.budget), schedule: e.schedule ? scheduleOf(e) : null });
-  const COLS = ['owner_id', 'kind', 'title', 'amount', 'interval', 'month', 'category', 'private', 'valid_from', 'valid_until', 'due_month', 'budget', 'schedule', 'treatment'];
+  const COLS = ['owner_id', 'kind', 'title', 'amount', 'interval', 'month', 'category', 'private', 'valid_from', 'valid_until', 'due_month', 'budget', 'schedule', 'treatment', 'rest_mode', 'carry_since'];
   const insertEntry = (familyId, row, by) => db.prepare(
     `INSERT INTO finance_entries (family_id, ${COLS.join(', ')}, created_by) VALUES (?, ${COLS.map(() => '?').join(', ')}, ?)`
   ).run(familyId, ...COLS.map((c) => row[c]), by).lastInsertRowid;
@@ -230,7 +254,10 @@ export function financeRouter(db, { auth, member, publish }) {
     const treatment = b.kind === 'expense' && owner !== null ? (b.treatment ?? 'personal') : 'personal';
     if (treatment !== 'family' && treatment !== 'personal') return { error: 'Bitte auswählen, wie die Ausgabe zählt' };
     const plan = b.interval === 'plan';
-    return { row: { owner_id: owner, kind: b.kind, title, amount, interval: b.interval, month, category, private: priv ? 1 : 0,
+    // Rest vom Budget: aufs Sparkonto oder in den nächsten Monat – „mitnehmen“ zählt ab dem Monat, in dem es gewählt wurde
+    const restMode = budget && b.rest_mode === 'carry' ? 'carry' : 'savings';
+    const carrySince = restMode !== 'carry' ? null : existing?.rest_mode === 'carry' && existing.carry_since ? existing.carry_since : currentMonth();
+    return { row: { rest_mode: restMode, carry_since: carrySince, owner_id: owner, kind: b.kind, title, amount, interval: b.interval, month, category, private: priv ? 1 : 0,
       valid_from: plan ? null : validFrom, valid_until: plan ? null : validUntil, due_month: due, budget: budget ? 1 : 0, schedule, treatment } };
   };
 
@@ -249,6 +276,7 @@ export function financeRouter(db, { auth, member, publish }) {
     const checks = db.prepare('SELECT key, amount, done_by, done_at FROM finance_checks WHERE family_id = ? AND month = ?').all(req.familyId, month);
     const summary = calculate(all, people, settings, month);
     res.json({
+      budget_carry: Object.fromEntries(budgetCarries(db, req.familyId, month)),
       savings: savingsOf(db, req.familyId, req.user.id, summary, month),
       people, settings, entries: all.filter(visible(req)).map(serialize),
       summary,
