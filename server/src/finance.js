@@ -367,45 +367,74 @@ export function financeRouter(db, { auth, member, publish }) {
     });
   });
 
-  // Haushaltsgeld: echte Einkäufe auf ein Budget buchen { entry_id, date: JJJJ-MM-TT, amount (Cent), note }
-  router.post(`${base}/spending`, auth, member, managers, (req, res) => {
-    const b = req.body ?? {};
-    const budget = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND id = ? AND budget = 1').get(req.familyId, Number(b.entry_id));
-    if (!budget) return res.status(400).json({ error: 'Unbekanntes Budget' });
-    if (typeof b.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return res.status(400).json({ error: 'Ungültiges Datum' });
+  // Einkauf prüfen (neu oder bearbeitet): { entry_id, date: JJJJ-MM-TT, amount (Cent), note, parts? }
+  // parts: einzelne Positionen abziehen (z. B. 10 € Klamotten im Lidl-Einkauf) – auf ein anderes Budget oder auf keins (entry_id null)
+  const budgetOf = (familyId, id) => db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND id = ? AND budget = 1').get(familyId, Number(id));
+  const purchase = (familyId, b) => {
+    const budget = budgetOf(familyId, b.entry_id);
+    if (!budget) return { error: 'Unbekanntes Budget' };
+    if (typeof b.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return { error: 'Ungültiges Datum' };
     const amount = Number(b.amount);
-    if (!Number.isInteger(amount) || amount === 0 || Math.abs(amount) > MAX_AMOUNT) return res.status(400).json({ error: 'Ungültiger Betrag' });
-    const note = typeof b.note === 'string' ? b.note.trim().slice(0, 100) : '';
-    // Einzelne Positionen abziehen (z. B. 10 € Klamotten im Lidl-Einkauf): auf ein anderes Budget oder auf keins (entry_id null)
+    if (!Number.isInteger(amount) || amount === 0 || Math.abs(amount) > MAX_AMOUNT) return { error: 'Ungültiger Betrag' };
+    // „(aus 60,00 €)“ von einer früheren Aufteilung nicht doppeln
+    const note = typeof b.note === 'string' ? b.note.trim().replace(/ \(aus [\d.,]+ €\)$/, '').slice(0, 100) : '';
     const parts = Array.isArray(b.parts) ? b.parts : [];
-    if (parts.length > 20) return res.status(400).json({ error: 'Zu viele Positionen' });
+    if (parts.length > 20) return { error: 'Zu viele Positionen' };
     const rows = [];
     for (const p of parts) {
       const cents = Number(p?.amount);
-      if (!Number.isInteger(cents) || cents <= 0) return res.status(400).json({ error: 'Ungültiger Betrag bei einer Position' });
+      if (!Number.isInteger(cents) || cents <= 0) return { error: 'Ungültiger Betrag bei einer Position' };
       let target = null;
       if (p.entry_id != null) {
-        target = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND id = ? AND budget = 1').get(req.familyId, Number(p.entry_id));
-        if (!target) return res.status(400).json({ error: 'Unbekanntes Budget bei einer Position' });
+        target = budgetOf(familyId, p.entry_id);
+        if (!target) return { error: 'Unbekanntes Budget bei einer Position' };
       }
       rows.push({ target, cents });
     }
     const split = rows.reduce((a, r) => a + r.cents, 0);
-    if (parts.length && (amount < 0 || split > amount)) return res.status(400).json({ error: 'Die Positionen sind zusammen mehr als der Einkauf' });
+    if (parts.length && (amount < 0 || split > amount)) return { error: 'Die Positionen sind zusammen mehr als der Einkauf' };
     const from = rows.length ? `${note || 'Einkauf'} (aus ${(amount / 100).toFixed(2).replace('.', ',')} €)`.slice(0, 100) : note;
-    const insert = db.prepare('INSERT INTO finance_spending (family_id, entry_id, date, amount, note, created_by) VALUES (?, ?, ?, ?, ?, ?)');
-    let mainId = null;
+    return { budget, date: b.date, amount, rest: amount - split, note: rows.length ? from : note, from, rows };
+  };
+  const transaction = (fn) => {
     db.exec('BEGIN');
     try {
-      if (amount - split !== 0) mainId = insert.run(req.familyId, budget.id, b.date, amount - split, rows.length ? from : note, req.user.id).lastInsertRowid;
-      for (const r of rows) if (r.target) insert.run(req.familyId, r.target.id, b.date, r.cents, from, req.user.id);
+      const out = fn();
       db.exec('COMMIT');
+      return out;
     } catch (err) {
       db.exec('ROLLBACK');
       throw err;
     }
+  };
+  const insertSpending = db.prepare('INSERT INTO finance_spending (family_id, entry_id, date, amount, note, created_by) VALUES (?, ?, ?, ?, ?, ?)');
+
+  // Haushaltsgeld: echte Einkäufe auf ein Budget buchen
+  router.post(`${base}/spending`, auth, member, managers, (req, res) => {
+    const p = purchase(req.familyId, req.body ?? {});
+    if (p.error) return res.status(400).json({ error: p.error });
+    const mainId = transaction(() => {
+      const id = p.rest !== 0 ? insertSpending.run(req.familyId, p.budget.id, p.date, p.rest, p.note, req.user.id).lastInsertRowid : null;
+      for (const r of p.rows) if (r.target) insertSpending.run(req.familyId, r.target.id, p.date, r.cents, p.from, req.user.id);
+      return id;
+    });
     publish(req.familyId, 'finance');
     res.status(201).json(mainId ? db.prepare('SELECT * FROM finance_spending WHERE id = ?').get(mainId) : null);
+  });
+
+  // Einkauf nachträglich ändern: Betrag, Notiz, Datum, Budget – und/oder Positionen abziehen (wie beim Eintragen)
+  router.put(`${base}/spending/:id`, auth, member, managers, (req, res) => {
+    const existing = db.prepare('SELECT * FROM finance_spending WHERE family_id = ? AND id = ?').get(req.familyId, Number(req.params.id));
+    if (!existing) return res.status(404).json({ error: 'Einkauf nicht gefunden' });
+    const p = purchase(req.familyId, { entry_id: existing.entry_id, date: existing.date, note: existing.note, ...req.body });
+    if (p.error) return res.status(400).json({ error: p.error });
+    transaction(() => {
+      if (p.rest === 0) db.prepare('DELETE FROM finance_spending WHERE id = ?').run(existing.id);
+      else db.prepare('UPDATE finance_spending SET entry_id = ?, date = ?, amount = ?, note = ? WHERE id = ?').run(p.budget.id, p.date, p.rest, p.note, existing.id);
+      for (const r of p.rows) if (r.target) insertSpending.run(req.familyId, r.target.id, p.date, r.cents, p.from, req.user.id);
+    });
+    publish(req.familyId, 'finance');
+    res.json(p.rest === 0 ? null : db.prepare('SELECT * FROM finance_spending WHERE id = ?').get(existing.id));
   });
 
   router.delete(`${base}/spending/:id`, auth, member, managers, (req, res) => {

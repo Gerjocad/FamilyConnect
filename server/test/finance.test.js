@@ -388,4 +388,34 @@ describe('Finanzen: Einkauf aufteilen', () => {
     const tooMuch = { ...body, parts: [{ entry_id: clothes.id, amount: 7000 }] };
     assert.equal((await api(`${f}/spending`, { token: tok, method: 'POST', body: tooMuch })).status, 400);
   });
+
+  test('Einkauf nachträglich ändern und aufteilen', async () => {
+    const tok = (await api('/auth/register', { method: 'POST', body: { name: 'Edit', email: 'edit@geld9.test', password: 'geheim123' } })).data.token;
+    const { data: fam } = await api('/families', { token: tok, method: 'POST', body: { name: 'F' } });
+    const f = `/families/${fam.id}/finance`;
+    const mk = async (title) => (await api(`${f}/entries`, { token: tok, method: 'POST', body: { owner_id: null, kind: 'expense', title, amount: 50000, interval: 'monthly', budget: true } })).data;
+    const food = await mk('Lebensmittel');
+    const clothes = await mk('Klamotten');
+    const { data: row } = await api(`${f}/spending`, { token: tok, method: 'POST', body: { entry_id: food.id, date: '2027-02-03', amount: 5000, note: 'Lidl' } });
+    // Betrag korrigieren
+    const { status, data: fixed } = await api(`${f}/spending/${row.id}`, { token: tok, method: 'PUT', body: { amount: 6000 } });
+    assert.equal(status, 200);
+    assert.equal(fixed.amount, 6000);
+    assert.equal(fixed.note, 'Lidl');
+    // nachträglich 10 € auf Klamotten
+    await api(`${f}/spending/${row.id}`, { token: tok, method: 'PUT', body: { amount: 6000, note: 'Lidl', parts: [{ entry_id: clothes.id, amount: 1000 }] } });
+    let { data } = await api(`${f}?month=2027-02`, { token: tok });
+    const of = (id) => data.spending.filter((x) => x.entry_id === id);
+    assert.deepEqual(of(food.id).map((x) => [x.amount, x.note]), [[5000, 'Lidl (aus 60,00 €)']]);
+    assert.deepEqual(of(clothes.id).map((x) => [x.amount, x.date]), [[1000, '2027-02-03']]);
+    // nochmal bearbeiten: „(aus …)“ wird nicht verdoppelt; Budget wechseln
+    const again = (await api(`${f}/spending/${row.id}`, { token: tok, method: 'PUT', body: { amount: 4000, note: 'Lidl (aus 60,00 €)', entry_id: clothes.id } })).data;
+    assert.equal(again.note, 'Lidl');
+    assert.equal(again.entry_id, clothes.id);
+    // alles abgezogen → Zeile verschwindet
+    await api(`${f}/spending/${row.id}`, { token: tok, method: 'PUT', body: { amount: 4000, parts: [{ entry_id: null, amount: 4000 }] } });
+    ({ data } = await api(`${f}?month=2027-02`, { token: tok }));
+    assert.equal(data.spending.some((x) => x.id === row.id), false);
+    assert.equal((await api(`${f}/spending/999999`, { token: tok, method: 'PUT', body: { amount: 100 } })).status, 404);
+  });
 });

@@ -1620,7 +1620,9 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 /* Einkauf aufteilen */
 .purchase-parts { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; }
 .purchase-part { display: flex; align-items: center; gap: 6px; }
-.budget-add .purchase-part input { flex: 0 1 80px; }
-.purchase-part select { flex: 1 1 auto; min-width: 0; }
+.purchase-parts .purchase-part input { flex: 0 0 64px; width: 64px; min-width: 0; }
+.purchase-part select { flex: 1 1 0; width: 0; min-width: 0; }
+.purchase-edit { display: flex; flex-direction: column; gap: 6px; }
+.purchase-edit > span { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .purchase-parts-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .purchase-parts-foot small { width: auto; }

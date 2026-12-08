@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.2',
+    date: '2026-12-08',
+    title: 'Einkäufe nachträglich bearbeiten',
+    changes: [
+      'In der Einkaufsliste eines Budgets hat jeder Einkauf einen ✏️-Knopf',
+      'Dort lassen sich Betrag, Notiz, Datum und Budget ändern – oder der Einkauf nachträglich aufteilen (z. B. 10 € davon auf Klamotten)',
+      'Löschen geht jetzt auch über diesen Dialog',
+    ],
+  },
+  {
     version: '2.1',
     date: '2026-12-08',
     title: 'Einkauf aufteilen',

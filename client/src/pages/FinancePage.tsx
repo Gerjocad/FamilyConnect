@@ -7,7 +7,7 @@ import { useAsync } from '../components/useAsync';
 import { PurchaseParts, partsForServer, type PurchasePart } from '../components/PurchaseParts';
 import {
   INTERVAL_LABELS, MONTH_NAMES, TREATMENT_LABELS, activeIn, dueIn, euro, monthName, parseEuro, perMonth, shiftMonth, thisMonth, useFinance,
-  type FinanceEntry, type FinanceInterval, type FinanceSavings, type FinanceKind, type FinanceState, type Treatment,
+  type FinanceEntry, type FinanceInterval, type FinanceSavings, type FinanceSpending, type FinanceKind, type FinanceState, type Treatment,
 } from '../finance';
 import { usePermissions } from '../permissions';
 import { useFamily } from '../session';
@@ -47,7 +47,7 @@ export function FinancePage() {
         <div className="finance-grid">
           <TransferCard state={state} onCheck={finance.setCheck} />
           <SavingsCard state={state} month={month} onCheck={finance.setCheck} onAdd={finance.addSavings} onSave={finance.setSavings} onRemove={finance.removeSavings} />
-          <BudgetCard state={state} month={month} onAdd={finance.addSpending} onRemove={finance.removeSpending} onCheck={finance.setCheck} onEdit={setDraft} />
+          <BudgetCard state={state} month={month} onAdd={finance.addSpending} onUpdate={finance.updateSpending} onRemove={finance.removeSpending} onCheck={finance.setCheck} onEdit={setDraft} />
           <DueCard state={state} month={month} />
           {wide && <SpendingChart state={state} month={month} />}
           <EntryGroupCard
@@ -636,10 +636,11 @@ function dueMonthsText(interval: FinanceInterval, first: number) {
 }
 
 /** Haushaltsgeld: Budget, echte Einkäufe, Rest aufs Sparkonto */
-function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
+function BudgetCard({ state, month, onAdd, onUpdate, onRemove, onCheck, onEdit }: {
   state: FinanceState;
   month: string;
   onAdd(d: { entry_id: number; date: string; amount: number; note: string; parts?: { entry_id: number | null; amount: number }[] }): Promise<unknown>;
+  onUpdate(id: number, d: { entry_id: number; date: string; amount: number; note: string; parts?: { entry_id: number | null; amount: number }[] }): Promise<unknown>;
   onRemove(id: number): Promise<unknown>;
   onCheck(key: string, done: boolean, amount?: number): Promise<unknown>;
   onEdit(d: Draft): void;
@@ -650,6 +651,7 @@ function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [parts, setParts] = useState<PurchasePart[]>([]);
+  const [editing, setEditing] = useState<FinanceSpending | null>(null);
   const today = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(today.startsWith(month) ? today : `${month}-01`);
   useEffect(() => setDate(today.startsWith(month) ? today : `${month}-01`), [month, today]);
@@ -732,7 +734,7 @@ function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
                       <span>{new Date(x.date).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}</span>
                       <span className="spacer">{x.note || '–'}{x.created_by && <small className="muted"> · {member(x.created_by)?.name.split(' ')[0]}</small>}</span>
                       <b>{euro(x.amount)}</b>
-                      <button type="button" className="icon-button" aria-label="Einkauf löschen" onClick={() => confirm('Einkauf löschen?') && void run(() => onRemove(x.id))}><Icon name="trash" size={14} /></button>
+                      <button type="button" className="icon-button" aria-label="Einkauf bearbeiten" onClick={() => setEditing(x)}><Icon name="edit" size={14} /></button>
                     </li>
                   ))}
                 </ul>
@@ -741,6 +743,10 @@ function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
           </div>
         );
       })}
+      {editing && (
+        <SpendingDialog spending={editing} budgets={state.entries.filter((e) => e.budget && (activeIn(e, month) || e.id === editing.entry_id))}
+          onClose={() => setEditing(null)} onSave={(d) => onUpdate(editing.id, d)} onRemove={() => onRemove(editing.id)} />
+      )}
       {anySavings && (
       <div className={`budget-savings ${saved ? 'done' : ''}`}>
         <span>🐷 {running && month === thisMonth() ? 'Stand jetzt fürs Sparkonto' : 'Aufs Sparkonto'}: <b>{euro(saved ? saved.amount : savings)}</b></span>
@@ -920,6 +926,62 @@ function SavingsDialog({ saving, defaultName, onClose, onSave, onRemove }: {
             <button type="button" className="button danger" disabled={busy}
               onClick={() => confirm(`„${saving?.name}“ löschen? Die abgehakten Beträge verschwinden mit.`) && void run(async () => { await onRemove(); onClose(); })}>Löschen</button>
           )}
+          <span className="spacer" />
+          <button type="button" className="button" onClick={onClose}>Abbrechen</button>
+          <button className="button primary" disabled={busy}>Speichern</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Einkauf nachträglich ändern: Betrag, Notiz, Datum, Budget – oder Positionen abziehen */
+function SpendingDialog({ spending, budgets, onClose, onSave, onRemove }: {
+  spending: FinanceSpending;
+  budgets: FinanceEntry[];
+  onClose(): void;
+  onSave(d: { entry_id: number; date: string; amount: number; note: string; parts?: { entry_id: number | null; amount: number }[] }): Promise<unknown>;
+  onRemove(): Promise<unknown>;
+}) {
+  const [amount, setAmount] = useState(cents(spending.amount));
+  const [note, setNote] = useState(spending.note.replace(/ \(aus [\d.,]+ €\)$/, ''));
+  const [date, setDate] = useState(spending.date);
+  const [entryId, setEntryId] = useState(spending.entry_id);
+  const [parts, setParts] = useState<PurchasePart[]>([]);
+  const { busy, error, run, setError } = useAsync();
+  const budget = budgets.find((b) => b.id === entryId) ?? budgets[0];
+  return (
+    <Modal title="Einkauf bearbeiten" onClose={onClose}>
+      <form className="form" onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        const total = parseEuro(amount);
+        if (!total) return setError('Bitte einen gültigen Betrag eingeben');
+        const split = partsForServer(parts);
+        if (!split) return setError('Bitte bei den Positionen gültige Beträge eingeben');
+        if (split.reduce((a, p) => a + p.amount, 0) > total) return setError('Die Positionen sind zusammen mehr als der Einkauf');
+        void run(async () => {
+          await onSave({ entry_id: entryId, date, amount: total, note, parts: split });
+          onClose();
+        });
+      }}>
+        <label>Betrag (€)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
+        <label>Notiz<input value={note} onChange={(e) => setNote(e.target.value)} maxLength={100} placeholder="z. B. Lidl" /></label>
+        <label>Datum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+        <label>Budget
+          <select value={entryId} onChange={(e) => setEntryId(Number(e.target.value))}>
+            {budgets.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
+          </select>
+        </label>
+        {budget && (
+          <div className="purchase-edit">
+            <span>Aufteilen</span>
+            <PurchaseParts parts={parts} onChange={setParts} total={parseEuro(amount)} budget={budget} budgets={budgets} />
+          </div>
+        )}
+        {error && <p className="error">{error}</p>}
+        <div className="form-actions">
+          <button type="button" className="button danger" disabled={busy}
+            onClick={() => confirm('Einkauf löschen?') && void run(async () => { await onRemove(); onClose(); })}>Löschen</button>
           <span className="spacer" />
           <button type="button" className="button" onClick={onClose}>Abbrechen</button>
           <button className="button primary" disabled={busy}>Speichern</button>

@@ -174,6 +174,10 @@ export function useFinance(month: string) {
     await api(`${base}/spending`, { method: 'POST', body: data });
     await reload();
   };
+  const updateSpending = async (id: number, data: { entry_id: number; date: string; amount: number; note: string; parts?: { entry_id: number | null; amount: number }[] }) => {
+    await api(`${base}/spending/${id}`, { method: 'PUT', body: data });
+    await reload();
+  };
   const removeSpending = async (id: number) => {
     await api(`${base}/spending/${id}`, { method: 'DELETE' });
     await reload();
@@ -195,5 +199,5 @@ export function useFinance(month: string) {
     await api(`${base}/savings/${id}`, { method: 'DELETE' });
     await reload();
   };
-  return { state, error, save, remove, setSettings, addSpending, removeSpending, setCheck, addSavings, setSavings, removeSavings };
+  return { state, error, save, remove, setSettings, addSpending, updateSpending, removeSpending, setCheck, addSavings, setSavings, removeSavings };
 }
