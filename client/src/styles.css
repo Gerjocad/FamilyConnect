@@ -1616,3 +1616,11 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 
 .budget-carry { display: block; margin-top: 2px; }
 .budget-confirmed { color: var(--accent-strong); font-weight: 600; }
+
+/* Einkauf aufteilen */
+.purchase-parts { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; }
+.purchase-part { display: flex; align-items: center; gap: 6px; }
+.budget-add .purchase-part input { flex: 0 1 80px; }
+.purchase-part select { flex: 1 1 auto; min-width: 0; }
+.purchase-parts-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.purchase-parts-foot small { width: auto; }

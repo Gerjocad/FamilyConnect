@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.1',
+    date: '2026-12-08',
+    title: 'Einkauf aufteilen',
+    changes: [
+      'Beim Einkauf eintragen gibt es „＋ Position abziehen“: z. B. 60 € bei Lidl, davon 10 € auf das Klamotten-Budget',
+      'Eine Position kann auch auf „kein Budget“ gehen – dann zählt sie nirgends mit',
+      'Darunter steht sofort, wie viel noch aufs eigentliche Budget geht',
+    ],
+  },
+  {
     version: '2.0',
     date: '2026-12-08',
     title: 'Budgets: Rest aufs Sparkonto oder in den nächsten Monat',

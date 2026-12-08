@@ -376,10 +376,36 @@ export function financeRouter(db, { auth, member, publish }) {
     const amount = Number(b.amount);
     if (!Number.isInteger(amount) || amount === 0 || Math.abs(amount) > MAX_AMOUNT) return res.status(400).json({ error: 'Ungültiger Betrag' });
     const note = typeof b.note === 'string' ? b.note.trim().slice(0, 100) : '';
-    const { lastInsertRowid } = db.prepare('INSERT INTO finance_spending (family_id, entry_id, date, amount, note, created_by) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(req.familyId, budget.id, b.date, amount, note, req.user.id);
+    // Einzelne Positionen abziehen (z. B. 10 € Klamotten im Lidl-Einkauf): auf ein anderes Budget oder auf keins (entry_id null)
+    const parts = Array.isArray(b.parts) ? b.parts : [];
+    if (parts.length > 20) return res.status(400).json({ error: 'Zu viele Positionen' });
+    const rows = [];
+    for (const p of parts) {
+      const cents = Number(p?.amount);
+      if (!Number.isInteger(cents) || cents <= 0) return res.status(400).json({ error: 'Ungültiger Betrag bei einer Position' });
+      let target = null;
+      if (p.entry_id != null) {
+        target = db.prepare('SELECT * FROM finance_entries WHERE family_id = ? AND id = ? AND budget = 1').get(req.familyId, Number(p.entry_id));
+        if (!target) return res.status(400).json({ error: 'Unbekanntes Budget bei einer Position' });
+      }
+      rows.push({ target, cents });
+    }
+    const split = rows.reduce((a, r) => a + r.cents, 0);
+    if (parts.length && (amount < 0 || split > amount)) return res.status(400).json({ error: 'Die Positionen sind zusammen mehr als der Einkauf' });
+    const from = rows.length ? `${note || 'Einkauf'} (aus ${(amount / 100).toFixed(2).replace('.', ',')} €)`.slice(0, 100) : note;
+    const insert = db.prepare('INSERT INTO finance_spending (family_id, entry_id, date, amount, note, created_by) VALUES (?, ?, ?, ?, ?, ?)');
+    let mainId = null;
+    db.exec('BEGIN');
+    try {
+      if (amount - split !== 0) mainId = insert.run(req.familyId, budget.id, b.date, amount - split, rows.length ? from : note, req.user.id).lastInsertRowid;
+      for (const r of rows) if (r.target) insert.run(req.familyId, r.target.id, b.date, r.cents, from, req.user.id);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
     publish(req.familyId, 'finance');
-    res.status(201).json(db.prepare('SELECT * FROM finance_spending WHERE id = ?').get(lastInsertRowid));
+    res.status(201).json(mainId ? db.prepare('SELECT * FROM finance_spending WHERE id = ?').get(mainId) : null);
   });
 
   router.delete(`${base}/spending/:id`, auth, member, managers, (req, res) => {

@@ -170,7 +170,7 @@ export function useFinance(month: string) {
     await api(`${base}/settings`, { method: 'PUT', body: settings });
     await reload();
   };
-  const addSpending = async (data: { entry_id: number; date: string; amount: number; note: string }) => {
+  const addSpending = async (data: { entry_id: number; date: string; amount: number; note: string; parts?: { entry_id: number | null; amount: number }[] }) => {
     await api(`${base}/spending`, { method: 'POST', body: data });
     await reload();
   };

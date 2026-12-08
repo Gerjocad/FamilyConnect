@@ -369,3 +369,23 @@ describe('Finanzen: Rest vom Budget', () => {
     assert.equal((await carry(m1))[food.id], undefined);
   });
 });
+
+describe('Finanzen: Einkauf aufteilen', () => {
+  test('Positionen gehen auf ein anderes Budget oder auf keins', async () => {
+    const tok = (await api('/auth/register', { method: 'POST', body: { name: 'Teil', email: 'teil@geld8.test', password: 'geheim123' } })).data.token;
+    const { data: fam } = await api('/families', { token: tok, method: 'POST', body: { name: 'F' } });
+    const f = `/families/${fam.id}/finance`;
+    const mk = async (title) => (await api(`${f}/entries`, { token: tok, method: 'POST', body: { owner_id: null, kind: 'expense', title, amount: 50000, interval: 'monthly', budget: true } })).data;
+    const food = await mk('Lebensmittel');
+    const clothes = await mk('Klamotten');
+    const body = { entry_id: food.id, date: '2027-01-10', amount: 6000, note: 'Lidl', parts: [{ entry_id: clothes.id, amount: 1000 }, { entry_id: null, amount: 500 }] };
+    assert.equal((await api(`${f}/spending`, { token: tok, method: 'POST', body })).status, 201);
+    const { data } = await api(`${f}?month=2027-01`, { token: tok });
+    const of = (id) => data.spending.filter((x) => x.entry_id === id).reduce((a, x) => a + x.amount, 0);
+    assert.equal(of(food.id), 4500, '60 € − 10 € Klamotten − 5 € ohne Budget');
+    assert.equal(of(clothes.id), 1000);
+    assert.match(data.spending.find((x) => x.entry_id === clothes.id).note, /Lidl \(aus 60,00 €\)/);
+    const tooMuch = { ...body, parts: [{ entry_id: clothes.id, amount: 7000 }] };
+    assert.equal((await api(`${f}/spending`, { token: tok, method: 'POST', body: tooMuch })).status, 400);
+  });
+});

@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { SpendingChart, YearOverview, useWide } from '../components/FinanceDesktop';
 import { useAsync } from '../components/useAsync';
+import { PurchaseParts, partsForServer, type PurchasePart } from '../components/PurchaseParts';
 import {
   INTERVAL_LABELS, MONTH_NAMES, TREATMENT_LABELS, activeIn, dueIn, euro, monthName, parseEuro, perMonth, shiftMonth, thisMonth, useFinance,
   type FinanceEntry, type FinanceInterval, type FinanceSavings, type FinanceKind, type FinanceState, type Treatment,
@@ -638,7 +639,7 @@ function dueMonthsText(interval: FinanceInterval, first: number) {
 function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
   state: FinanceState;
   month: string;
-  onAdd(d: { entry_id: number; date: string; amount: number; note: string }): Promise<unknown>;
+  onAdd(d: { entry_id: number; date: string; amount: number; note: string; parts?: { entry_id: number | null; amount: number }[] }): Promise<unknown>;
   onRemove(id: number): Promise<unknown>;
   onCheck(key: string, done: boolean, amount?: number): Promise<unknown>;
   onEdit(d: Draft): void;
@@ -648,6 +649,7 @@ function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
   const [open, setOpen] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [parts, setParts] = useState<PurchasePart[]>([]);
   const today = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(today.startsWith(month) ? today : `${month}-01`);
   useEffect(() => setDate(today.startsWith(month) ? today : `${month}-01`), [month, today]);
@@ -702,17 +704,21 @@ function BudgetCard({ state, month, onAdd, onRemove, onCheck, onEdit }: {
                 e.preventDefault();
                 const cents = parseEuro(amount);
                 if (!cents) return;
+                const split = partsForServer(parts);
+                if (!split) return;
                 void run(async () => {
-                  await onAdd({ entry_id: b.id, date, amount: cents, note });
+                  await onAdd({ entry_id: b.id, date, amount: cents, note, parts: split });
                   setAmount('');
                   setNote('');
+                  setParts([]);
                 });
               }}>
                 <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="Betrag €" required aria-label="Betrag" autoFocus />
                 <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. Rewe" maxLength={100} aria-label="Notiz" />
                 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Datum" />
+                <PurchaseParts parts={parts} onChange={setParts} total={parseEuro(amount)} budget={b} budgets={budgets} />
                 <button className="button primary small" disabled={busy}>Eintragen</button>
-                <button type="button" className="link-button" onClick={() => setOpen(null)}>fertig</button>
+                <button type="button" className="link-button" onClick={() => { setOpen(null); setParts([]); }}>fertig</button>
               </form>
             ) : (
               <button type="button" className="button small" onClick={() => setOpen(b.id)}><Icon name="plus" size={14} /> Einkauf eintragen</button>

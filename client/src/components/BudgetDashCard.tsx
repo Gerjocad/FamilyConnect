@@ -3,6 +3,7 @@ import { activeIn, euro, parseEuro, thisMonth, useFinance } from '../finance';
 import { usePermissions } from '../permissions';
 import { Icon } from './Icon';
 import { NavCard } from './NavCard';
+import { PurchaseParts, partsForServer, type PurchasePart } from './PurchaseParts';
 import { useAsync } from './useAsync';
 
 /** Übersicht: wie viel Haushaltsgeld ist diesen Monat noch übrig (nur Eltern/Admins, nur wenn ein Budget existiert) */
@@ -17,6 +18,7 @@ function BudgetDash() {
   const [adding, setAdding] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [parts, setParts] = useState<PurchasePart[]>([]);
   const { busy, error, run } = useAsync();
   const state = finance.state;
   const budgets = state?.entries.filter((e) => e.budget && activeIn(e, month)) ?? [];
@@ -31,10 +33,13 @@ function BudgetDash() {
     e.preventDefault();
     const cents = parseEuro(amount);
     if (!cents) return;
+    const split = partsForServer(parts);
+    if (!split) return;
     void run(async () => {
-      await finance.addSpending({ entry_id: entryId, date: now.toISOString().slice(0, 10), amount: cents, note });
+      await finance.addSpending({ entry_id: entryId, date: now.toISOString().slice(0, 10), amount: cents, note, parts: split });
       setAmount('');
       setNote('');
+      setParts([]);
       setAdding(null);
     });
   };
@@ -64,8 +69,9 @@ function BudgetDash() {
               <form className="budget-add" onSubmit={(e) => submit(e, b.id)}>
                 <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="Betrag €" required aria-label="Betrag" autoFocus />
                 <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. Rewe" maxLength={100} aria-label="Notiz" />
+                <PurchaseParts parts={parts} onChange={setParts} total={parseEuro(amount)} budget={b} budgets={budgets} />
                 <button className="button primary small" disabled={busy}>Eintragen</button>
-                <button type="button" className="link-button" onClick={() => setAdding(null)}>Abbrechen</button>
+                <button type="button" className="link-button" onClick={() => { setAdding(null); setParts([]); }}>Abbrechen</button>
               </form>
             ) : (
               <button type="button" className="button small" onClick={() => setAdding(b.id)}><Icon name="plus" size={14} /> Einkauf eintragen</button>
