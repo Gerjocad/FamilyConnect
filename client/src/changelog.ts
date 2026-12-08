@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.99',
+    date: '2026-12-08',
+    title: 'Finanzen: eigene Extrakonten fürs Ersparte',
+    changes: [
+      'Neue Karte „Meine Extrakonten“ – z. B. Extrakonto 1 und 2, nur für dich sichtbar',
+      'Je Konto: jeden Monat einen festen Betrag oder alles, was bei dir frei bleibt; der Betrag lässt sich vor dem Abhaken ändern',
+      'Abhaken „überwiesen“ zählt den Kontostand hoch (Startstand einstellbar); in der Übersicht steht „Aufs Extrakonto“ und was danach frei bleibt',
+    ],
+  },
+  {
     version: '1.98',
     date: '2026-12-07',
     title: 'Schlaflicht: WLAN-Anzeige',

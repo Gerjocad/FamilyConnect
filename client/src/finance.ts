@@ -58,7 +58,26 @@ export interface FinanceSummary {
   people: { user_id: number; income: number; expenses: number; fixed: number; family_paid: number; adjustments: number; share: number; part: number; transfer: number; left: number }[];
 }
 
+/** Eigenes Extrakonto fürs Ersparte – nur für den Besitzer sichtbar (Beträge in Cent) */
+export interface FinanceSavings {
+  id: number;
+  name: string;
+  /** rest = alles frei Verfügbare, fixed = fester Betrag */
+  mode: 'rest' | 'fixed';
+  amount: number;
+  start_balance: number;
+  /** Vorschlag für den Monat */
+  planned: number;
+  /** in diesem Monat abgehakt (wirklich überwiesen) oder null */
+  done: number | null;
+  /** Kontostand heute (Startstand + alles Abgehakte) */
+  balance: number;
+  /** Kontostand am Ende des gezeigten Monats */
+  balance_until: number;
+}
+
 export interface FinanceState {
+  savings: FinanceSavings[];
   people: { id: number; name: string }[];
   settings: { mode: FinanceMode; shares: Record<string, number> };
   entries: FinanceEntry[];
@@ -158,5 +177,18 @@ export function useFinance(month: string) {
     await api(`${base}/checks`, { method: 'PUT', body: { month, key, done, amount } });
     await reload();
   };
-  return { state, error, save, remove, setSettings, addSpending, removeSpending, setCheck };
+  type SavingsData = Partial<Pick<FinanceSavings, 'name' | 'mode' | 'amount' | 'start_balance'>>;
+  const addSavings = async (data: SavingsData) => {
+    await api(`${base}/savings`, { method: 'POST', body: data });
+    await reload();
+  };
+  const setSavings = async (id: number, data: SavingsData) => {
+    await api(`${base}/savings/${id}`, { method: 'PUT', body: data });
+    await reload();
+  };
+  const removeSavings = async (id: number) => {
+    await api(`${base}/savings/${id}`, { method: 'DELETE' });
+    await reload();
+  };
+  return { state, error, save, remove, setSettings, addSpending, removeSpending, setCheck, addSavings, setSavings, removeSavings };
 }

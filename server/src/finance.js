@@ -11,6 +11,9 @@
 // Vierteljährliche/halbjährliche/jährliche Zahlungen haben einen Abbuchungsmonat (`due_month` 1–12).
 // Haushaltsgeld: gemeinsame Ausgaben mit `budget` – darauf werden die echten Einkäufe gebucht (finance_spending);
 // was am Monatsende übrig ist, kommt aufs Sparkonto. Abhaken (Überweisung, Sparkonto) in finance_checks.
+// Extrakonten (finance_savings, nur für ihre Besitzerin/ihren Besitzer sichtbar): monatlich das, was übrig bleibt
+// („rest“), oder ein fester Betrag; abgehakt wird der wirklich überwiesene Betrag (saving:<id>),
+// Kontostand = Startstand + alle abgehakten Beträge.
 import { Router } from 'express';
 import { isManager } from './permissions.js';
 
@@ -143,6 +146,30 @@ export function calculate(entries, people, settings, month = currentMonth()) {
   return { month, shared_expenses: sharedExpenses, shared_income: sharedIncome, needed, family, people: result };
 }
 
+/** Extrakonten einer Person: Vorschlag im Monat, abgehakter Betrag und Kontostand */
+export function savingsOf(db, familyId, userId, summary, month) {
+  const accounts = db.prepare('SELECT * FROM finance_savings WHERE family_id = ? AND owner_id = ? ORDER BY id').all(familyId, userId);
+  const left = summary.people.find((x) => x.user_id === userId)?.left ?? 0;
+  const fixed = accounts.filter((a) => a.mode === 'fixed').reduce((sum, a) => sum + a.amount, 0);
+  // „was übrig bleibt“: frei Verfügbares minus feste Sparbeträge, bei mehreren solchen Konten gleich verteilt
+  const rests = accounts.filter((a) => a.mode === 'rest').length;
+  const restEach = rests ? Math.max(0, Math.floor((left - fixed) / rests)) : 0;
+  const total = (key, until) => Number(db.prepare(
+    `SELECT COALESCE(SUM(amount), 0) AS t FROM finance_checks WHERE family_id = ? AND key = ?${until ? ' AND month <= ?' : ''}`
+  ).get(familyId, key, ...(until ? [until] : [])).t);
+  return accounts.map((a) => {
+    const key = `saving:${a.id}`;
+    const done = db.prepare('SELECT amount FROM finance_checks WHERE family_id = ? AND key = ? AND month = ?').get(familyId, key, month);
+    return {
+      id: a.id, name: a.name, mode: a.mode, amount: a.amount, start_balance: a.start_balance,
+      planned: a.mode === 'fixed' ? a.amount : restEach,
+      done: done ? done.amount : null,
+      balance: a.start_balance + total(key),
+      balance_until: a.start_balance + total(key, month),
+    };
+  });
+}
+
 export function financeRouter(db, { auth, member, publish }) {
   const router = Router();
   const base = '/api/families/:familyId/finance';
@@ -220,9 +247,11 @@ export function financeRouter(db, { auth, member, publish }) {
     const prev = calculate(all, people, settings, shiftMonth(month, -1));
     const spending = db.prepare("SELECT * FROM finance_spending WHERE family_id = ? AND substr(date, 1, 7) = ? ORDER BY date DESC, id DESC").all(req.familyId, month);
     const checks = db.prepare('SELECT key, amount, done_by, done_at FROM finance_checks WHERE family_id = ? AND month = ?').all(req.familyId, month);
+    const summary = calculate(all, people, settings, month);
     res.json({
+      savings: savingsOf(db, req.familyId, req.user.id, summary, month),
       people, settings, entries: all.filter(visible(req)).map(serialize),
-      summary: calculate(all, people, settings, month),
+      summary,
       previous: { month: prev.month, transfers: Object.fromEntries(prev.people.map((p) => [p.user_id, p.transfer])) },
       spending, checks,
     });
@@ -334,7 +363,10 @@ export function financeRouter(db, { auth, member, publish }) {
   // Abhaken: { month, key: 'transfer:<userId>' | 'savings', done, amount }
   router.put(`${base}/checks`, auth, member, managers, (req, res) => {
     const { month, key, done } = req.body ?? {};
-    if (!MONTH_RE.test(String(month)) || typeof key !== 'string' || !/^(transfer:\d+|savings)$/.test(key)) return res.status(400).json({ error: 'Ungültig' });
+    if (!MONTH_RE.test(String(month)) || typeof key !== 'string' || !/^(transfer:\d+|savings|saving:\d+)$/.test(key)) return res.status(400).json({ error: 'Ungültig' });
+    // Extrakonten hakt nur ab, wem sie gehören
+    if (key.startsWith('saving:') && !db.prepare('SELECT 1 FROM finance_savings WHERE family_id = ? AND id = ? AND owner_id = ?').get(req.familyId, Number(key.slice(7)), req.user.id))
+      return res.status(404).json({ error: 'Konto nicht gefunden' });
     if (done) {
       const amount = Number.isInteger(req.body.amount) ? req.body.amount : 0;
       db.prepare(`INSERT INTO finance_checks (family_id, month, key, amount, done_by) VALUES (?, ?, ?, ?, ?)
@@ -343,6 +375,56 @@ export function financeRouter(db, { auth, member, publish }) {
     } else {
       db.prepare('DELETE FROM finance_checks WHERE family_id = ? AND month = ? AND key = ?').run(req.familyId, month, key);
     }
+    publish(req.familyId, 'finance');
+    res.status(204).end();
+  });
+
+  // Extrakonten: nur die eigenen. { name, mode?: 'rest' | 'fixed', amount?, start_balance? } (Cent)
+  const savingFields = (b, current) => {
+    const next = { ...current };
+    if (b.name !== undefined) {
+      if (typeof b.name !== 'string' || !b.name.trim()) return { error: 'Bitte einen Namen angeben' };
+      next.name = b.name.trim().slice(0, 50);
+    }
+    if (b.mode !== undefined) {
+      if (!['rest', 'fixed'].includes(b.mode)) return { error: 'Ungültige Auswahl' };
+      next.mode = b.mode;
+    }
+    if (b.amount !== undefined) {
+      if (!Number.isInteger(b.amount) || b.amount < 0 || b.amount > MAX_AMOUNT) return { error: 'Ungültiger Betrag' };
+      next.amount = b.amount;
+    }
+    if (b.start_balance !== undefined) {
+      if (!Number.isInteger(b.start_balance) || Math.abs(b.start_balance) > MAX_AMOUNT * 100) return { error: 'Ungültiger Kontostand' };
+      next.start_balance = b.start_balance;
+    }
+    return { row: next };
+  };
+  const ownSaving = (req) => db.prepare('SELECT * FROM finance_savings WHERE family_id = ? AND id = ? AND owner_id = ?')
+    .get(req.familyId, Number(req.params.id), req.user.id);
+  router.post(`${base}/savings`, auth, member, managers, (req, res) => {
+    const { row, error } = savingFields(req.body ?? {}, { name: '', mode: 'fixed', amount: 0, start_balance: 0 });
+    if (error || !row.name) return res.status(400).json({ error: error ?? 'Bitte einen Namen angeben' });
+    const { lastInsertRowid } = db.prepare('INSERT INTO finance_savings (family_id, owner_id, name, mode, amount, start_balance) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(req.familyId, req.user.id, row.name, row.mode, row.amount, row.start_balance);
+    publish(req.familyId, 'finance');
+    res.status(201).json({ id: Number(lastInsertRowid), ...row });
+  });
+  router.put(`${base}/savings/:id`, auth, member, managers, (req, res) => {
+    const current = ownSaving(req);
+    if (!current) return res.status(404).json({ error: 'Konto nicht gefunden' });
+    const { row, error } = savingFields(req.body ?? {}, current);
+    if (error) return res.status(400).json({ error });
+    db.prepare('UPDATE finance_savings SET name = ?, mode = ?, amount = ?, start_balance = ? WHERE id = ?')
+      .run(row.name, row.mode, row.amount, row.start_balance, current.id);
+    publish(req.familyId, 'finance');
+    res.status(204).end();
+  });
+  router.delete(`${base}/savings/:id`, auth, member, managers, (req, res) => {
+    const current = ownSaving(req);
+    if (!current) return res.status(404).json({ error: 'Konto nicht gefunden' });
+    db.prepare('DELETE FROM finance_savings WHERE id = ?').run(current.id);
+    db.prepare('DELETE FROM finance_checks WHERE family_id = ? AND key = ?').run(req.familyId, `saving:${current.id}`);
     publish(req.familyId, 'finance');
     res.status(204).end();
   });

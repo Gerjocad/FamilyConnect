@@ -304,3 +304,39 @@ describe('Finanzen: Umstellung beim Start', () => {
     assert.ok(DatabaseSync);
   });
 });
+
+describe('Finanzen: Extrakonten', () => {
+  test('nur eigene, Vorschlag = was übrig bleibt oder fester Betrag, Kontostand aus Abgehaktem', async () => {
+    const reg = async (name) => (await api('/auth/register', { method: 'POST', body: { name, email: `${name}@geld6.test`, password: 'geheim123' } })).data.token;
+    const tok = await reg('Spar');
+    const other = await reg('Andere');
+    const { data: fam } = await api('/families', { token: tok, method: 'POST', body: { name: 'F' } });
+    const { data: joined } = await api('/families/join', { token: other, method: 'POST', body: { code: fam.invite_code } });
+    const oid = joined.members.find((m) => m.name === 'Andere').id;
+    await api(`/families/${fam.id}/members/${oid}`, { token: tok, method: 'PATCH', body: { role: 'parent' } });
+    const f = `/families/${fam.id}/finance`;
+    const me = (await api('/me', { token: tok })).data.id;
+    await api(`${f}/entries`, { token: tok, method: 'POST', body: { owner_id: me, kind: 'income', title: 'Gehalt', amount: 200000, interval: 'monthly' } });
+    assert.equal((await api(`${f}/savings`, { token: tok, method: 'POST', body: { name: 'Extrakonto 1', mode: 'fixed', amount: 30000 } })).status, 201);
+    assert.equal((await api(`${f}/savings`, { token: tok, method: 'POST', body: { name: 'Extrakonto 2', mode: 'rest' } })).status, 201);
+    const get = async (token = tok, m = '2027-01') => (await api(`${f}?month=${m}`, { token })).data.savings;
+    let [a, b] = await get();
+    // „Gleich viel übrig“ mit zwei Eltern: 1000 € frei, davon 300 € fest auf Konto 1, Rest 700 € auf Konto 2
+    assert.equal(a.planned, 30000);
+    assert.equal(b.planned, 70000);
+    assert.deepEqual(await get(other), [], 'die anderen sehen meine Extrakonten nicht');
+    assert.equal((await api(`${f}/savings/${a.id}`, { token: other, method: 'PUT', body: { amount: 1 } })).status, 404);
+    assert.equal((await api(`${f}/checks`, { token: other, method: 'PUT', body: { month: '2027-01', key: `saving:${a.id}`, done: true, amount: 5 } })).status, 404);
+    // abgehakt wird der wirklich überwiesene (geänderte) Betrag
+    await api(`${f}/checks`, { token: tok, method: 'PUT', body: { month: '2027-01', key: `saving:${a.id}`, done: true, amount: 25000 } });
+    await api(`${f}/checks`, { token: tok, method: 'PUT', body: { month: '2027-02', key: `saving:${a.id}`, done: true, amount: 30000 } });
+    await api(`${f}/savings/${a.id}`, { token: tok, method: 'PUT', body: { start_balance: 10000 } });
+    [a] = await get();
+    assert.equal(a.done, 25000);
+    assert.equal(a.balance, 65000);
+    assert.equal(a.balance_until, 35000);
+    assert.equal((await api(`${f}/savings/${b.id}`, { token: tok, method: 'PUT', body: { mode: 'alles' } })).status, 400);
+    assert.equal((await api(`${f}/savings/${b.id}`, { token: tok, method: 'DELETE' })).status, 204);
+    assert.equal((await get()).length, 1);
+  });
+});

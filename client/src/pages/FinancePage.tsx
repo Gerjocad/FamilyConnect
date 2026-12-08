@@ -6,7 +6,7 @@ import { SpendingChart, YearOverview, useWide } from '../components/FinanceDeskt
 import { useAsync } from '../components/useAsync';
 import {
   INTERVAL_LABELS, MONTH_NAMES, TREATMENT_LABELS, activeIn, dueIn, euro, monthName, parseEuro, perMonth, shiftMonth, thisMonth, useFinance,
-  type FinanceEntry, type FinanceInterval, type FinanceKind, type FinanceState, type Treatment,
+  type FinanceEntry, type FinanceInterval, type FinanceSavings, type FinanceKind, type FinanceState, type Treatment,
 } from '../finance';
 import { usePermissions } from '../permissions';
 import { useFamily } from '../session';
@@ -45,6 +45,7 @@ export function FinancePage() {
       {state && (
         <div className="finance-grid">
           <TransferCard state={state} onCheck={finance.setCheck} />
+          <SavingsCard state={state} month={month} onCheck={finance.setCheck} onAdd={finance.addSavings} onSave={finance.setSavings} onRemove={finance.removeSavings} />
           <BudgetCard state={state} month={month} onAdd={finance.addSpending} onRemove={finance.removeSpending} onCheck={finance.setCheck} onEdit={setDraft} />
           <DueCard state={state} month={month} />
           {wide && <SpendingChart state={state} month={month} />}
@@ -449,6 +450,11 @@ function OverviewCard({ state, month, onMonth }: { state: FinanceState; month: s
   const paidBack = summary.people.reduce((a, p) => a + Math.max(0, -p.transfer), 0);
   const sharedIn = transfersIn + summary.shared_income;
   const sharedOut = summary.shared_expenses + paidBack;
+  // auf die eigenen Extrakonten (nur in der eigenen Spalte): abgehakter Betrag, sonst der Vorschlag
+  const { user } = useFamily();
+  const mine = (id: number) => (id === user.id ? state.savings : []);
+  const savedOf = (id: number) => mine(id).reduce((a, x) => a + (x.done ?? x.planned), 0);
+  const savingHint = (id: number) => mine(id).map((x) => x.name).join(' + ');
   const cols = [
     {
       key: 'shared', icon: <span className="finance-icon" aria-hidden>🏦</span>, name: 'Gemeinsames Konto',
@@ -465,8 +471,9 @@ function OverviewCard({ state, month, onMonth }: { state: FinanceState; month: s
         ['Kommt aufs Konto', p.income, 'Einkommen'],
         ['Wird fest abgebucht', -(p.family_paid + p.expenses), [p.family_paid && `🤝 ${euro(p.family_paid)}`, p.expenses && `👤 ${euro(p.expenses)}`].filter(Boolean).join(' · ') || '–'],
         ['Überweisung', p.transfer > 0 ? -p.transfer : p.transfer < 0 ? -p.transfer : 0, p.transfer >= 0 ? 'aufs gemeinsame Konto' : 'bekommt vom gemeinsamen Konto'],
+        ...(mine(p.user_id).length ? [['Aufs Extrakonto', -savedOf(p.user_id), savingHint(p.user_id)]] : []),
       ] as [string, number | null, string][],
-      free: p.left, freeLabel: 'Frei verfügbar',
+      free: p.left - savedOf(p.user_id), freeLabel: 'Bleibt frei',
     })),
   ];
   return (
@@ -747,5 +754,141 @@ function DueCard({ state, month }: { state: FinanceState; month: string }) {
       </ul>
       {missing.length > 0 && <p className="hint">Ohne Abbuchungsmonat: {missing.map((e) => e.title).join(', ')} – beim Eintrag „Abgebucht im“ wählen.</p>}
     </section>
+  );
+}
+
+type SavingsData = Partial<Pick<FinanceSavings, 'name' | 'mode' | 'amount' | 'start_balance'>>;
+const cents = (c: number) => (c / 100).toFixed(2).replace('.', ',');
+
+/** Eigene Extrakonten fürs Ersparte: jeden Monat einen festen Betrag oder was übrig bleibt überweisen und abhaken */
+function SavingsCard({ state, month, onCheck, onAdd, onSave, onRemove }: {
+  state: FinanceState;
+  month: string;
+  onCheck(key: string, done: boolean, amount?: number): Promise<unknown>;
+  onAdd(data: SavingsData): Promise<unknown>;
+  onSave(id: number, data: SavingsData): Promise<unknown>;
+  onRemove(id: number): Promise<unknown>;
+}) {
+  const { run, error } = useAsync();
+  const [editing, setEditing] = useState<FinanceSavings | 'new' | null>(null);
+  const [amounts, setAmounts] = useState<Record<number, string>>({});
+  useEffect(() => setAmounts({}), [month]);
+  const total = state.savings.reduce((a, x) => a + x.balance, 0);
+  return (
+    <section className="card savings-card">
+      <header className="section-header">
+        <h2>🐷 Meine Extrakonten</h2>
+        <span className="spacer" />
+        {state.savings.length > 1 && <small className="muted">zusammen <b>{euro(total)}</b></small>}
+      </header>
+      {state.savings.length === 0 ? (
+        <>
+          <p className="muted">Konten fürs Ersparte: Jeden Monat geht ein fester Betrag oder alles, was bei dir frei bleibt, darauf. Nur du siehst sie.</p>
+          <button type="button" className="button" onClick={() => void run(async () => {
+            await onAdd({ name: 'Extrakonto 1', mode: 'rest' });
+            await onAdd({ name: 'Extrakonto 2', mode: 'fixed', amount: 0 });
+          })}>Extrakonto 1 und 2 anlegen</button>
+        </>
+      ) : (
+        <ul className="transfer-list">
+          {state.savings.map((x) => {
+            const text = x.done !== null ? cents(x.done) : amounts[x.id] ?? cents(x.planned);
+            const value = parseEuro(text);
+            return (
+              <li key={x.id} className={x.done !== null ? 'done' : ''}>
+                <div className="transfer-main">
+                  <strong>{x.name} <span className="savings-balance">{euro(x.balance)}</span></strong>
+                  <small className="muted">
+                    {x.mode === 'fixed' ? `fest ${euro(x.amount)} im Monat` : 'jeden Monat, was bei dir frei bleibt'}
+                    {' · '}<button type="button" className="link-button" onClick={() => setEditing(x)}>ändern</button>
+                  </small>
+                </div>
+                <span className="transfer-side">
+                  <label className="savings-amount">
+                    <span className="muted">{SHORT_MONTH(month)}:</span>
+                    <input inputMode="decimal" value={text} disabled={x.done !== null} aria-label={`Betrag auf ${x.name}`}
+                      onChange={(e) => setAmounts({ ...amounts, [x.id]: e.target.value })} /> €
+                  </label>
+                  <label className="checkbox transfer-check">
+                    <input type="checkbox" checked={x.done !== null} disabled={x.done === null && (value === null || value <= 0)}
+                      onChange={(e) => void run(() => onCheck(`saving:${x.id}`, e.target.checked, value ?? 0))} /> überwiesen
+                  </label>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {state.savings.length > 0 && (
+        <div className="row">
+          <small className="hint">Den Betrag kannst du vor dem Abhaken ändern. Der Kontostand zählt alles Abgehakte zusammen. Nur du siehst diese Konten.</small>
+          <span className="spacer" />
+          <button type="button" className="button small" onClick={() => setEditing('new')}>+ Konto</button>
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+      {editing && (
+        <SavingsDialog
+          saving={editing === 'new' ? undefined : editing}
+          defaultName={`Extrakonto ${state.savings.length + 1}`}
+          onClose={() => setEditing(null)}
+          onSave={(d) => (editing === 'new' ? onAdd(d) : onSave(editing.id, d))}
+          onRemove={editing === 'new' ? undefined : () => onRemove(editing.id)}
+        />
+      )}
+    </section>
+  );
+}
+
+function SavingsDialog({ saving, defaultName, onClose, onSave, onRemove }: {
+  saving?: FinanceSavings;
+  defaultName: string;
+  onClose(): void;
+  onSave(data: SavingsData): Promise<unknown>;
+  onRemove?(): Promise<unknown>;
+}) {
+  const [name, setName] = useState(saving?.name ?? defaultName);
+  const [mode, setMode] = useState(saving?.mode ?? 'fixed');
+  const [amount, setAmount] = useState(saving?.amount ? cents(saving.amount) : '');
+  const [start, setStart] = useState(cents(saving?.start_balance ?? 0));
+  const { busy, error, run, setError } = useAsync();
+  return (
+    <Modal title={saving ? saving.name : 'Neues Extrakonto'} onClose={onClose}>
+      <form className="form" onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        const a = mode === 'fixed' ? parseEuro(amount || '0') : saving?.amount ?? 0;
+        const st = parseEuro(start || '0');
+        if (a === null || a < 0) return setError('Bitte einen gültigen Betrag eingeben');
+        if (st === null) return setError('Bitte einen gültigen Kontostand eingeben');
+        void run(async () => {
+          await onSave({ name, mode, amount: a, start_balance: st });
+          onClose();
+        });
+      }}>
+        <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} required /></label>
+        <div className="field">
+          <span>Jeden Monat überweisen</span>
+          <label className="checkbox"><input type="radio" checked={mode === 'rest'} onChange={() => setMode('rest')} /> was bei mir frei bleibt</label>
+          <label className="checkbox"><input type="radio" checked={mode === 'fixed'} onChange={() => setMode('fixed')} /> fester Betrag</label>
+        </div>
+        {mode === 'fixed' && (
+          <label>Betrag im Monat (€)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="z. B. 200" /></label>
+        )}
+        {mode === 'rest' && <p className="hint">Frei verfügbar minus die festen Beträge deiner anderen Extrakonten.</p>}
+        <label>Startstand (€) <span className="hint">(was vor dem ersten Abhaken schon drauf ist)</span>
+          <input inputMode="decimal" value={start} onChange={(e) => setStart(e.target.value)} />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <div className="form-actions">
+          {onRemove && (
+            <button type="button" className="button danger" disabled={busy}
+              onClick={() => confirm(`„${saving?.name}“ löschen? Die abgehakten Beträge verschwinden mit.`) && void run(async () => { await onRemove(); onClose(); })}>Löschen</button>
+          )}
+          <span className="spacer" />
+          <button type="button" className="button" onClick={onClose}>Abbrechen</button>
+          <button className="button primary" disabled={busy}>Speichern</button>
+        </div>
+      </form>
+    </Modal>
   );
 }

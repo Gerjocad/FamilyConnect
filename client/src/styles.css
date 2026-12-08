@@ -1603,3 +1603,13 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 /* Offline */
 .offline-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; margin-bottom: 12px; border-radius: 12px; background: #fff4e5; color: #8a4b00; font-size: 0.9rem; }
 .offline-banner.syncing { background: var(--surface-2); color: var(--text); }
+
+/* Finanzen: Sparkonten */
+.savings-balance { margin-left: 6px; font-weight: 800; color: var(--accent-strong); }
+.savings-amount { display: flex; align-items: center; gap: 4px; flex-direction: row !important; font-size: 0.9rem; }
+.savings-amount input { width: 90px; text-align: right; padding: 4px 6px; }
+.savings-card small { width: auto; }
+.savings-card .transfer-main strong { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.savings-card .savings-balance { margin-left: 0; }
+.savings-card .transfer-list li { flex-wrap: wrap; }
+.savings-card .transfer-side { flex-direction: row; align-items: center; justify-content: flex-end; gap: 12px; width: 100%; }

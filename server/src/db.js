@@ -211,6 +211,18 @@ const ADDED_COLUMNS = [
 ];
 
 const ADDED_TABLES = `
+-- Extrakonten (Erspartes): gehören einer Person und sind nur für sie sichtbar. Monatlich „was übrig bleibt“
+-- (rest) oder ein fester Betrag (fixed); Startstand + abgehakte Überweisungen (finance_checks saving:<id>) = Kontostand
+CREATE TABLE IF NOT EXISTS finance_savings (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  start_balance INTEGER NOT NULL DEFAULT 0,
+  mode TEXT NOT NULL DEFAULT 'fixed',
+  amount INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 -- Schule: Stundenplan (eine Zeile pro Stunde) und Klassenarbeiten/Tests
 CREATE TABLE IF NOT EXISTS school_lessons (
   id INTEGER PRIMARY KEY,
