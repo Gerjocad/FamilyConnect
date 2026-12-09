@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.6.1',
+    date: '2026-12-10',
+    title: 'Übersicht: Termine wieder der Reihe nach',
+    changes: [
+      '„Die nächsten 7 Tage“: Tage stehen in der richtigen Reihenfolge, kein Tag mehr doppelt – im Tag erst Ganztägiges, dann nach Uhrzeit',
+      'Termine wie „Papa Urlaub“ fallen auch hier weg, wenn der Urlaub schon eingetragen ist',
+    ],
+  },
+  {
     version: '2.6',
     date: '2026-12-09',
     title: 'Einkaufszettel als Text einfügen',

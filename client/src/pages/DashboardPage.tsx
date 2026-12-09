@@ -11,7 +11,8 @@ import { addDays, formatDay, occurrencesInRange, parseLocal, sameDay, startOfDay
 import { usePermissions } from '../permissions';
 import { useFamily } from '../session';
 import { habitStatus, nfcOnlyFor, statusLabel } from '../habitStatus';
-import type { CalendarEvent, Contact, Habit, Loan, Meal, Post, Task } from '../types';
+import type { CalendarEvent, Contact, Habit, Loan, Meal, Post, Task, Vacation } from '../types';
+import { eventDuplicatesVacation, vacationsOn } from '../vacations';
 import { daysUntil, dueLabel } from '../loans';
 import { useCheckins } from '../useCheckins';
 import { useResource } from '../useResource';
@@ -56,6 +57,7 @@ export function DashboardPage() {
   const { user, family, member } = useFamily();
   const navigate = useNavigate();
   const events = useResource<CalendarEvent>('events');
+  const vacations = useResource<Vacation>('vacations');
   const icons = useEventIcons();
   const comments = useEventComments();
   const tasks = useResource<Task>('tasks');
@@ -123,14 +125,20 @@ export function DashboardPage() {
   // Pinnwand-Karte: ohne die Umfragen, die schon oben stehen
   const latestPosts = [...posts.items].filter((p) => !planPolls.some((x) => x.poll.post_id === p.id)).sort((a, b) => b.id - a.id).slice(0, 3);
 
-  // Termine nach Tag gruppieren
+  // Termine nach Tag gruppieren – Tage der Reihe nach, im Tag erst Ganztägiges, dann nach Uhrzeit.
+  // Termine, die nur einen eingetragenen Urlaub doppeln („Papa Urlaub“), fallen weg.
+  const firstName = (id: number) => member(id)?.name.split(' ')[0] ?? '';
+  const names = family.members.map((m) => m.name.split(' ')[0]);
   const groups: { day: Date; items: typeof upcoming }[] = [];
   for (const occ of upcoming) {
     const day = occ.start < today ? today : startOfDay(occ.start);
-    const last = groups.at(-1);
-    if (last && sameDay(last.day, day)) last.items.push(occ);
+    if (vacationsOn(vacations.items, toDateKey(day)).some((v) => eventDuplicatesVacation(occ.event.title, v, firstName, names))) continue;
+    const group = groups.find((g) => sameDay(g.day, day));
+    if (group) group.items.push(occ);
     else groups.push({ day, items: [occ] });
   }
+  groups.sort((a, b) => a.day.getTime() - b.day.getTime());
+  for (const g of groups) g.items.sort((a, b) => Number(b.event.all_day) - Number(a.event.all_day) || a.start.getTime() - b.start.getTime());
 
   // Karten der Übersicht – Reihenfolge und Sichtbarkeit stellt jeder selbst ein (siehe dashboardCards.ts)
   const cards: Record<CardId, ReactNode> = {
