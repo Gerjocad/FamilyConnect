@@ -710,6 +710,13 @@ textarea { resize: vertical; }
 .day.public-holiday .day-number { color: var(--danger); font-weight: 800; }
 .day-event.holiday-pill { background: var(--danger); }
 .day-event.birthday-pill { background: #f59f00; }
+.day-event.holiday-pill, .day-event.birthday-pill, .day-event.festival-pill { display: flex; align-items: center; gap: 2px; }
+.day-event.festival-pill { background: #fff0e0; color: #8a3c00; }
+.day-event.festival-pill.islam { background: #e6f4ea; color: #1b5e20; }
+@media (prefers-color-scheme: dark) {
+  .day-event.festival-pill { background: #4a2c12; color: #ffd8a8; }
+  .day-event.festival-pill.islam { background: #173b22; color: #b2f2bb; }
+}
 .day-extras { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .holiday-line { margin-top: 4px; font-weight: 600; color: var(--accent-strong); }
 
@@ -923,6 +930,9 @@ textarea { resize: vertical; }
   .day-event.loan-pill .day-event-title { display: none; }
   .day-event.f1-pill { width: auto; height: auto; padding: 0; border-radius: 0; background: none; font-size: 15px; line-height: 1; }
   .day-event.f1-pill .day-event-title { display: none; }
+  /* Feiertage, Feste, Geburtstage: auf dem Handy nur das Symbol */
+  .day-event.holiday-pill, .day-event.festival-pill, .day-event.birthday-pill { width: auto; height: auto; padding: 0; border-radius: 0; background: none; font-size: 15px; line-height: 1; }
+  .day-event.holiday-pill .day-event-title, .day-event.festival-pill .day-event-title, .day-event.birthday-pill .day-event-title { display: none; }
 }
 .loan-line a { color: inherit; text-decoration: none; }
 .loan-line.overdue { color: var(--danger); font-weight: 600; }

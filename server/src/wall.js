@@ -1,6 +1,8 @@
 // Wanddisplay (z. B. altes Fire-Tablet): eigener Lese-Zugang per Link ohne Anmeldung.
 // Der Admin legt einen Code an (am Tablet unter /wand eintippen) und kann ihn jederzeit widerrufen. Über den Link gibt es nur
 // eine fertig zusammengestellte Übersicht – keine Schreibrechte, keine Kontaktdaten, keine Wünsche.
+import { emojiFor, festivalsFor } from './festivals.js';
+import { eventDuplicatesVacation } from './vacationMatch.js';
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { serialize } from './crud.js';
@@ -149,7 +151,7 @@ export function wallRouter(db, { auth, member, hub, weather, tuya, holidays, for
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const dayAfter = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2);
-    const family = db.prepare('SELECT name, state, weather_place, weather_lat, weather_lon, show_f1 FROM families WHERE id = ?').get(familyId);
+    const family = db.prepare('SELECT name, state, weather_place, weather_lat, weather_lon, show_f1, festivals_brauchtum, festivals_islam FROM families WHERE id = ?').get(familyId);
     const members = db.prepare(
       'SELECT u.id, u.name, u.color, u.initials, u.birthday FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.family_id = ? ORDER BY m.joined_at, u.id'
     ).all(familyId);
@@ -164,10 +166,17 @@ export function wallRouter(db, { auth, member, hub, weather, tuya, holidays, for
     const occ = events.flatMap((e) => occurrences(e, today, dayAfter))
       .sort((a, b) => Number(b.event.all_day) - Number(a.event.all_day) || a.start - b.start);
     const icon = new Map();
+    // Termine, die nur einen eingetragenen Urlaub doppeln, weglassen
+    const firstName = (id) => members.find((m) => m.id === id)?.name.split(' ')[0] ?? '';
+    const names = members.map((m) => m.name.split(' ')[0]);
+    const vacationRows = db.prepare('SELECT * FROM vacations WHERE family_id = ?').all(familyId).map((v) => serialize(VACATIONS, v));
     const dayOf = (offset) => {
       const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
       const to = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset + 1);
-      return occ.filter((o) => o.start < to && o.end > from || (o.start >= from && o.start < to)).map((o) => {
+      const key = localKey(from);
+      const onVacation = vacationRows.filter((v) => v.start_date <= key && key <= v.end_date);
+      return occ.filter((o) => o.start < to && o.end > from || (o.start >= from && o.start < to))
+        .filter((o) => !onVacation.some((v) => eventDuplicatesVacation(o.event.title, v, firstName, names))).map((o) => {
         if (!icon.has(o.event.title)) icon.set(o.event.title, iconFor(o.event.title));
         return {
           title: o.event.title,
@@ -218,12 +227,19 @@ export function wallRouter(db, { auth, member, hub, weather, tuya, holidays, for
       const { key, out } = special(offset);
       return { date: key, events: dayOf(offset), special: out };
     });
+    // Feste (Heiligabend, Bayram …) – nicht doppelt, wenn es schon ein Feiertag ist
+    const groups = [family.festivals_brauchtum && 'brauchtum', family.festivals_islam && 'islam'].filter(Boolean);
+    for (const day of days) {
+      for (const f of festivalsFor(Number(day.date.slice(0, 4)), groups).filter((x) => x.date === day.date)) {
+        day.special.push({ kind: 'festival', text: f.name, emoji: f.emoji });
+      }
+    }
     if (family.state) {
       try {
         const h = await holidays.forYear(family.state, today.getFullYear());
         for (const day of days) {
           const pub = h.public.find((p) => p.date === day.date);
-          if (pub) day.special.unshift({ kind: 'holiday', text: pub.name });
+          if (pub && !day.special.some((x) => x.text === pub.name)) day.special.unshift({ kind: 'holiday', text: pub.name, emoji: emojiFor(pub.name) });
           const school = h.school.find((s) => s.start <= day.date && day.date <= s.end);
           if (school) day.special.push({ kind: 'school', text: school.name });
         }

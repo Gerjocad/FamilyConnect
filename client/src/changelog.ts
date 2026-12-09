@@ -12,6 +12,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.5',
+    date: '2026-12-09',
+    title: 'Kalender: Symbole für Feiertage, Feste und Geburtstage',
+    changes: [
+      'Feiertage, Feste und Geburtstage haben jetzt ein Symbol – auch in der Handy-Ansicht (🎄 🐣 🇩🇪 🎂 …)',
+      'Neu im Kalender: Heiligabend, Silvester, Advent, Nikolaus, Fasching, Muttertag, Halloween, St. Martin …',
+      'Und die islamischen Feste: 🍬 Ramazan Bayramı, 🐑 Kurban Bayramı, 🌙 Ramadan, Kandil-Nächte – auch auf dem Wanddisplay',
+      'Ein- und ausschaltbar unter Einstellungen → Kalender & Wetter',
+      'Ist ein Urlaub eingetragen, erscheint ein Termin wie „Papa Urlaub“ nicht noch einmal zusätzlich',
+    ],
+  },
+  {
     version: '2.4',
     date: '2026-12-09',
     title: 'Punkte: Eltern bestätigen',

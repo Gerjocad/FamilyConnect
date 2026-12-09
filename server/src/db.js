@@ -157,6 +157,9 @@ const ADDED_COLUMNS = [
   ['points_ledger', 'status', "TEXT NOT NULL DEFAULT 'approved'"],
   ['families', 'locate_released', 'INTEGER NOT NULL DEFAULT 0'],
   ['families', 'show_f1', 'INTEGER NOT NULL DEFAULT 0'],
+  // Feste im Kalender (server/src/festivals.js): Brauchtum (Heiligabend, Advent …) und islamische Feste (Bayram …)
+  ['families', 'festivals_brauchtum', 'INTEGER NOT NULL DEFAULT 1'],
+  ['families', 'festivals_islam', 'INTEGER NOT NULL DEFAULT 1'],
   ['event_icons', 'highlight', 'INTEGER NOT NULL DEFAULT 0'],
   ['event_icons', 'only_with', "TEXT NOT NULL DEFAULT ''"],
   ['place_presence', 'pending_exit_at', 'TEXT'],

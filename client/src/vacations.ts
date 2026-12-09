@@ -23,3 +23,20 @@ export function markBackground(colors: string[]): string | undefined {
   const stops = colors.map((c, i) => `${tint(c)} ${(i * step).toFixed(2)}% ${((i + 1) * step).toFixed(2)}%`);
   return `linear-gradient(to right, ${stops.join(', ')})`;
 }
+
+// --- Termine, die nur einen eingetragenen Urlaub doppeln (gleiche Regel wie server/src/vacationMatch.js) ---
+const GENERIC = new Set(['urlaub', 'ferien', 'frei', 'papa', 'mama', 'baba', 'anne', 'im', 'in', 'nach', 'der', 'die', 'das', 'und']);
+const titleWords = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  .split(/[^a-z0-9ß]+/).filter((w) => w.length > 1);
+
+/** z. B. Urlaub „Urlaub“ für Papa und Termin „Papa Urlaub“ → true (Termin nicht zusätzlich zeigen) */
+export function eventDuplicatesVacation(eventTitle: string, vacation: Vacation, firstName: (id: number) => string, allNames: string[]) {
+  const e = titleWords(eventTitle);
+  if (!e.length) return false;
+  const v = titleWords(vacation.title);
+  const own = new Set(vacation.member_ids.flatMap((id) => titleWords(firstName(id))));
+  const others = new Set(allNames.flatMap(titleWords).filter((n) => !own.has(n)));
+  if (vacation.member_ids.length && e.some((w) => others.has(w))) return false;
+  const allowed = new Set([...v, ...own, ...GENERIC]);
+  return (v.length > 0 && v.every((w) => e.includes(w))) || e.every((w) => allowed.has(w));
+}

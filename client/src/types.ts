@@ -47,6 +47,8 @@ export interface Family {
   weather_place: string | null;
   /** Formel-1-Rennsonntage im Kalender */
   show_f1: boolean;
+  festivals_brauchtum: boolean;
+  festivals_islam: boolean;
   /** automatische Abendessen-Umfrage: Start/Schluss (HH:MM), null = aus */
   dinner_poll_time?: string | null;
   dinner_poll_close?: string | null;

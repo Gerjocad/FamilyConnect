@@ -47,7 +47,7 @@ describe('Ferien und Feiertage', () => {
     const { data } = await api(`/families/${fam.id}/holidays?year=2026`, { token });
     assert.deepEqual(data, {
       state: 'NW',
-      public: [{ date: '2026-10-03', name: 'Tag der Deutschen Einheit' }],
+      public: [{ date: '2026-10-03', name: 'Tag der Deutschen Einheit', emoji: '🇩🇪' }],
       school: [{ start: '2026-10-17', end: '2026-10-31', name: 'Herbstferien' }],
     });
     const before = calls.length;

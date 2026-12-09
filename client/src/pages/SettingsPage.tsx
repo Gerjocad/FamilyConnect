@@ -327,6 +327,22 @@ export function SettingsPage() {
               />
               🏁 Formel 1: Rennsonntage mit Startzeit im Kalender zeigen
             </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={family.festivals_brauchtum}
+                onChange={(e) => void fam.run(async () => setFamily(await api<Family>(`/families/${family.id}`, { method: 'PATCH', body: { festivals_brauchtum: e.target.checked } })))}
+              />
+              🎄 Feste im Kalender: Heiligabend, Silvester, Advent, Nikolaus, Fasching, Muttertag …
+            </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={family.festivals_islam}
+                onChange={(e) => void fam.run(async () => setFamily(await api<Family>(`/families/${family.id}`, { method: 'PATCH', body: { festivals_islam: e.target.checked } })))}
+              />
+              🌙 Islamische Feste: Ramadan, Ramazan Bayramı, Kurban Bayramı, Kandil-Nächte
+            </label>
           </SettingsGroup>
         )}
 

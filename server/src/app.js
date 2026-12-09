@@ -29,6 +29,7 @@ import { LogoFinder, logoSearchRouter } from './logoSearch.js';
 import { feedbackRouter } from './feedback.js';
 import { habitsRouter } from './habits.js';
 import { HolidayService, STATES } from './holidays.js';
+import { emojiFor, festivalsFor } from './festivals.js';
 import { Formula1Service } from './formula1.js';
 import { pointsForTaskChange, pointsRouter } from './points.js';
 import { financeRouter } from './finance.js';
@@ -113,11 +114,18 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
        JOIN families f ON f.id = m.family_id WHERE m.user_id = ? ORDER BY f.name`
     ).all(userId);
 
+  const festivalGroups = (familyId) => {
+    const f = db.prepare('SELECT festivals_brauchtum, festivals_islam FROM families WHERE id = ?').get(familyId);
+    return [f.festivals_brauchtum && 'brauchtum', f.festivals_islam && 'islam'].filter(Boolean);
+  };
+
   const familyDetails = (familyId) => {
     const family = db.prepare(
-      'SELECT id, name, invite_code, state, weather_place, weather_lat, weather_lon, show_f1, points_enabled, dinner_poll_time, dinner_poll_close, created_at FROM families WHERE id = ?'
+      'SELECT id, name, invite_code, state, weather_place, weather_lat, weather_lon, show_f1, festivals_brauchtum, festivals_islam, points_enabled, dinner_poll_time, dinner_poll_close, created_at FROM families WHERE id = ?'
     ).get(familyId);
     family.show_f1 = Boolean(family.show_f1);
+    family.festivals_brauchtum = Boolean(family.festivals_brauchtum);
+    family.festivals_islam = Boolean(family.festivals_islam);
     // Punkte & Belohnungen: im Menü für alle, sobald die Eltern sie eingeschaltet haben
     family.points_enabled = Boolean(family.points_enabled);
     family.members = db.prepare(
@@ -345,6 +353,12 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
       if (typeof req.body.show_f1 !== 'boolean') return res.status(400).json({ error: 'show_f1 muss true/false sein' });
       db.prepare('UPDATE families SET show_f1 = ? WHERE id = ?').run(req.body.show_f1 ? 1 : 0, req.familyId);
     }
+    // Feste im Kalender
+    for (const col of ['festivals_brauchtum', 'festivals_islam']) {
+      if (req.body?.[col] === undefined) continue;
+      if (typeof req.body[col] !== 'boolean') return res.status(400).json({ error: `${col} muss true/false sein` });
+      db.prepare(`UPDATE families SET ${col} = ? WHERE id = ?`).run(req.body[col] ? 1 : 0, req.familyId);
+    }
     hub.publish(req.familyId, 'family');
     res.json(familyDetails(req.familyId));
   });
@@ -553,10 +567,18 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
     if (!state) return res.json({ state: null, public: [], school: [] });
     if (!Number.isInteger(year) || year < 2000 || year > 2100) return res.status(400).json({ error: 'Ungültiges Jahr' });
     try {
-      res.json({ state, ...(await holidays.forYear(state, year)) });
+      const data = await holidays.forYear(state, year);
+      res.json({ state, ...data, public: data.public.map((h) => ({ ...h, emoji: emojiFor(h.name) })) });
     } catch {
       res.status(502).json({ error: 'Ferien und Feiertage sind gerade nicht abrufbar' });
     }
+  });
+
+  // Feste (Heiligabend, Advent, Bayram …) – ohne Bundesland, ohne Internet berechnet
+  app.get('/api/families/:familyId/festivals', auth, member, (req, res) => {
+    const year = Number(req.query.year);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) return res.status(400).json({ error: 'Ungültiges Jahr' });
+    res.json(festivalsFor(year, festivalGroups(req.familyId)));
   });
 
   app.use(serverUpdateRouter({ auth, member, updater }));

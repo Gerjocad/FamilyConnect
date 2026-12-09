@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { birthdaysInRange } from '../birthdays';
 import { AvatarStack } from '../components/Avatar';
@@ -18,7 +18,7 @@ import { useResource } from '../useResource';
 import { usePermissions } from '../permissions';
 import { EventForm } from './EventForm';
 import { cancelEvent, deleteEvent, isCancelled, saveEvent } from '../eventSeries';
-import { SCHOOL_HOLIDAY_COLOR, markBackground, vacationColor, vacationsOn } from '../vacations';
+import { SCHOOL_HOLIDAY_COLOR, eventDuplicatesVacation, markBackground, vacationColor, vacationsOn } from '../vacations';
 import { VacationForm } from './VacationForm';
 import { LoanForm } from '../components/LoanForm';
 import { loansDueOn } from '../loans';
@@ -126,12 +126,6 @@ export function CalendarPage() {
     () => (filter === null ? events.items : events.items.filter((e) => e.member_ids.includes(filter))),
     [events.items, filter]
   );
-  const byDay = useMemo(() => {
-    const map = new Map<string, Occurrence[]>();
-    for (const day of days) map.set(toDateKey(day), occurrencesInRange(visible, day, addDays(day, 1)));
-    return map;
-  }, [days, visible]);
-  const selectedOccurrences = occurrencesInRange(visible, selected, addDays(selected, 1));
 
   // Feiertage, Schulferien und Geburtstage als Zusatz zu den Terminen
   const holidays = useHolidays([...new Set([days[0].getFullYear(), days[days.length - 1].getFullYear(), today.getFullYear()])]);
@@ -155,12 +149,28 @@ export function CalendarPage() {
     () => (filter === null ? vacations.items : vacations.items.filter((v) => !v.member_ids.length || v.member_ids.includes(filter))),
     [vacations.items, filter]
   );
+  // Termine, die nur einen eingetragenen Urlaub doppeln („Papa Urlaub“), nicht zusätzlich zeigen
+  const withoutVacationCopies = useCallback((list: Occurrence[], day: Date) => {
+    const onVacation = vacationsOn(vacations.items, toDateKey(day));
+    if (!onVacation.length) return list;
+    const firstName = (id: number) => member(id)?.name.split(' ')[0] ?? '';
+    const names = family.members.map((m) => m.name.split(' ')[0]);
+    return list.filter((o) => !onVacation.some((v) => eventDuplicatesVacation(o.event.title, v, firstName, names)));
+  }, [vacations.items, member, family.members]);
+  const byDay = useMemo(() => {
+    const map = new Map<string, Occurrence[]>();
+    for (const day of days) map.set(toDateKey(day), withoutVacationCopies(occurrencesInRange(visible, day, addDays(day, 1)), day));
+    return map;
+  }, [days, visible, withoutVacationCopies]);
+  const selectedOccurrences = withoutVacationCopies(occurrencesInRange(visible, selected, addDays(selected, 1)), selected);
   const birthdays = useMemo(
     () => birthdaysInRange(family.members, contacts.items, days[0], days[days.length - 1]),
     [family.members, contacts.items, days]
   );
   const extrasFor = (date: string) => ({
     publicHoliday: holidays.publicHoliday(date),
+    holidayEmoji: holidays.publicEmoji(date),
+    festivals: holidays.festivals(date),
     school: holidays.schoolHoliday(date),
     birthdays: birthdays.filter((b) => b.date === date).map((b) => b.label),
     vacations: vacationsOn(visibleVacations, date),
@@ -176,7 +186,7 @@ export function CalendarPage() {
   const selectedKey = toDateKey(selected);
   const selectedExtras = extrasFor(selectedKey);
   const hasExtras = Boolean(
-    selectedExtras.publicHoliday || selectedExtras.school || selectedExtras.birthdays.length || selectedExtras.vacations.length
+    selectedExtras.publicHoliday || selectedExtras.festivals.length || selectedExtras.school || selectedExtras.birthdays.length || selectedExtras.vacations.length
     || selectedExtras.loans.length || selectedExtras.exams.length || selectedExtras.race
   );
 
@@ -272,15 +282,24 @@ export function CalendarPage() {
                     extras.publicHoliday && 'public-holiday',
                   ].filter(Boolean).join(' ')}
                   style={{ backgroundImage: markBackground(marks(extras)) }}
-                  title={[extras.publicHoliday, extras.school?.name, ...extras.vacations.map((v) => v.title)].filter(Boolean).join(' · ') || undefined}
+                  title={[extras.publicHoliday, ...extras.festivals.map((f) => f.name), extras.school?.name, ...extras.vacations.map((v) => v.title)].filter(Boolean).join(' · ') || undefined}
                   onClick={() => pickDay(day)}
                   onDoubleClick={() => setEditing('new')}
                 >
                   <span className="day-number">{day.getDate()}</span>
                   {commented && <span className="day-comment" title="Mit Kommentar" aria-label="Mit Kommentar"><Icon name="chat" size={10} /></span>}
                   <span className="day-events">
-                    {extras.publicHoliday && <span className="day-event holiday-pill">{extras.publicHoliday}</span>}
-                    {extras.birthdays.map((b) => <span key={b} className="day-event birthday-pill">{b}</span>)}
+                    {extras.publicHoliday && (
+                      <span className="day-event holiday-pill"><span className="loan-emoji" aria-hidden>{extras.holidayEmoji}</span><span className="day-event-title">{extras.publicHoliday}</span></span>
+                    )}
+                    {extras.festivals.map((f) => (
+                      <span key={f.name} className={`day-event festival-pill ${f.group}`} title={f.name}>
+                        <span className="loan-emoji" aria-hidden>{f.emoji}</span><span className="day-event-title">{f.name}</span>
+                      </span>
+                    ))}
+                    {extras.birthdays.map((b) => (
+                      <span key={b} className="day-event birthday-pill" title={b}><span className="loan-emoji" aria-hidden>🎂</span><span className="day-event-title">{b.replace(/^🎂 /, '')}</span></span>
+                    ))}
                     {extras.race && (
                       <span className="day-event f1-pill" title={raceLabel(extras.race)}>
                         <span className="loan-emoji" aria-hidden>🏁</span><span className="day-event-title">{extras.race.name}</span>
@@ -318,7 +337,8 @@ export function CalendarPage() {
             <h2>{formatDay(selected)}</h2>
             {hasExtras && (
               <ul className="day-extras">
-                {selectedExtras.publicHoliday && <li>🎉 {selectedExtras.publicHoliday} <span className="muted">· Feiertag</span></li>}
+                {selectedExtras.publicHoliday && <li>{selectedExtras.holidayEmoji} {selectedExtras.publicHoliday} <span className="muted">· Feiertag</span></li>}
+                {selectedExtras.festivals.map((f) => <li key={f.name}>{f.emoji} {f.name}</li>)}
                 {selectedExtras.school && <li>🏖️ {selectedExtras.school.name} <span className="muted">· bis {formatShortDay(parseLocal(selectedExtras.school.end))}</span></li>}
                 {selectedExtras.vacations.map((v) => (
                   <li key={`v${v.id}`}>
