@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.6',
+    date: '2026-12-09',
+    title: 'Einkaufszettel als Text einfügen',
+    changes: [
+      'In jeder Liste: „📋 Ganze Liste als Text einfügen“ – eine Zeile pro Artikel, z. B. aus WhatsApp kopiert',
+      'Mengen werden erkannt: „4 Margarine“, „2 300g Milch“ → Milch · 2 × 300 g, „4mal 2 Kiwis“ → Kiwis · 4 × 2, „Milch 2x“, „Eier (10)“',
+      'Vorher siehst du eine Vorschau; mehrere Zeilen direkt ins Eingabefeld einfügen öffnet sie automatisch',
+    ],
+  },
+  {
     version: '2.5',
     date: '2026-12-09',
     title: 'Kalender: Symbole für Feiertage, Feste und Geburtstage',

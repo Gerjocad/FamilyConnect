@@ -9,6 +9,7 @@ import { GROCERY_GROUPS, groupInfo, groupOf, guessGroup } from '../groceries';
 import { usePermissions } from '../permissions';
 import type { List, ListItem } from '../types';
 import { useResource } from '../useResource';
+import { parseShoppingText, type ParsedItem } from '../shoppingParse';
 
 function ListForm({ list, onSave, onDelete, onClose }: {
   list?: List;
@@ -142,6 +143,58 @@ function useSortMode(list: List): [SortMode, (mode: SortMode) => void] {
   return [list.kind === 'shopping' ? mode : 'added', change];
 }
 
+/** Einkaufszettel als Text: eine Zeile = ein Artikel, Mengen werden erkannt („2 300g Milch“ → Milch · 2 × 300 g) */
+function PasteDialog({ initial, shopping, onAdd, onClose }: {
+  initial: string;
+  shopping: boolean;
+  onAdd(items: ParsedItem[]): Promise<unknown>;
+  onClose(): void;
+}) {
+  const [text, setText] = useState(initial);
+  const { busy, error, run } = useAsync();
+  const parsed = shopping
+    ? parseShoppingText(text)
+    : text.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-–•*·☐☑]|\d+[.)])\s*/, '').trim()).filter(Boolean).map((t) => ({ text: t.slice(0, 200), quantity: '' }));
+  return (
+    <Modal title="Liste als Text einfügen" onClose={onClose}>
+      <form className="form" onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        if (!parsed.length) return;
+        void run(async () => {
+          await onAdd(parsed);
+          onClose();
+        });
+      }}>
+        <label>
+          Eine Zeile pro {shopping ? 'Artikel' : 'Eintrag'}
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} autoFocus
+            placeholder={shopping ? '4 Margarine\n2 300g Milch\nCroissant\n4mal 2 Kiwis' : 'Fenster putzen\nKeller aufräumen'} />
+        </label>
+        {parsed.length > 0 && (
+          <div className="paste-preview">
+            <span className="muted">So wird es eingetragen:</span>
+            <ul className="check-list">
+              {parsed.map((p, i) => (
+                <li key={i} className="check-row">
+                  <span className="item-main"><span className="check-text">{p.text}</span>{p.quantity && <span className="badge">{p.quantity}</span>}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {error && <p className="error">{error}</p>}
+        <div className="form-actions">
+          <span className="spacer" />
+          <button type="button" className="button" onClick={onClose}>Abbrechen</button>
+          <button className="button primary" disabled={busy || !parsed.length}>
+            {busy ? 'Trage ein …' : `${parsed.length} ${parsed.length === 1 ? 'Eintrag' : 'Einträge'} hinzufügen`}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function ListDetail({ list, items, onEdit }: {
   list: List;
   items: ReturnType<typeof useResource<ListItem>>;
@@ -150,6 +203,7 @@ function ListDetail({ list, items, onEdit }: {
   const [text, setText] = useState('');
   const [quantity, setQuantity] = useState('');
   const [editing, setEditing] = useState<ListItem | null>(null);
+  const [pasting, setPasting] = useState<string | null>(null);
   const [sort, setSort] = useSortMode(list);
   const { error, run } = useAsync();
   const { canEdit } = usePermissions();
@@ -207,6 +261,13 @@ function ListDetail({ list, items, onEdit }: {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
+          // mehrere Zeilen eingefügt (z. B. Einkaufszettel aus WhatsApp) → Vorschau zum Umwandeln
+          onPaste={(e) => {
+            const pasted = e.clipboardData.getData('text');
+            if (!/\n\s*\S/.test(pasted.trim())) return;
+            e.preventDefault();
+            setPasting(pasted);
+          }}
           placeholder={list.kind === 'shopping' ? 'Was wird gebraucht?' : 'Was ist zu tun?'}
           aria-label="Neuer Eintrag"
         />
@@ -215,6 +276,7 @@ function ListDetail({ list, items, onEdit }: {
         )}
         <button className="button primary" aria-label="Hinzufügen"><Icon name="plus" /></button>
       </form>
+      <button type="button" className="link-button paste-link" onClick={() => setPasting('')}>📋 Ganze Liste als Text einfügen</button>
       {error && <p className="error">{error}</p>}
       {own.length === 0 ? (
         <EmptyState icon="list" title="Die Liste ist leer" />
@@ -251,6 +313,16 @@ function ListDetail({ list, items, onEdit }: {
             </>
           )}
         </>
+      )}
+      {pasting !== null && (
+        <PasteDialog
+          initial={pasting}
+          shopping={shopping}
+          onClose={() => setPasting(null)}
+          onAdd={async (list_items) => {
+            for (const item of list_items) await items.create({ list_id: list.id, ...item });
+          }}
+        />
       )}
       {editing && (
         <ItemForm

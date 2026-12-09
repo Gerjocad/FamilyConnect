@@ -1642,3 +1642,8 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .purchase-parts-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .purchase-parts-foot small { width: auto; }
 .wall-sensor > .link-button { align-self: flex-start; }
+
+/* Liste als Text einfügen */
+.paste-link { align-self: flex-start; font-size: 0.9rem; margin-top: -4px; }
+.paste-preview { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.paste-preview .check-row { padding: 4px 0; }
