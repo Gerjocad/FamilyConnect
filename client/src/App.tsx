@@ -11,6 +11,7 @@ import { MusicPlayPage } from './pages/MusicPlayPage';
 import { MusicCoversPage } from './pages/MusicCoversPage';
 import { MusicBoxSetupPage } from './pages/MusicBoxSetupPage';
 import { SleepLightSetupPage } from './pages/SleepLightSetupPage';
+import { WallSensorSetupPage } from './pages/WallSensorSetupPage';
 import { SleepLightPage } from './pages/SleepLightPage';
 import { BoardPage } from './pages/BoardPage';
 import { CalendarPage } from './pages/CalendarPage';
@@ -88,6 +89,8 @@ export function App() {
           <Route path="schlaflicht" element={<SleepLightPage />} />
           <Route path="schlaflicht/einrichten" element={<SleepLightSetupPage />} />
           <Route path="schlaflicht/:id/einrichten" element={<SleepLightSetupPage />} />
+          <Route path="wandsensor/einrichten" element={<WallSensorSetupPage />} />
+          <Route path="wandsensor/:id/einrichten" element={<WallSensorSetupPage />} />
           <Route path="gewohnheiten" element={<HabitsPage />} />
           <Route path="dienste" element={<ChoresPage />} />
           <Route path="punkte" element={<PointsPage />} />

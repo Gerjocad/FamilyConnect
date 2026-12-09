@@ -1626,3 +1626,4 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .purchase-edit > span { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .purchase-parts-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .purchase-parts-foot small { width: auto; }
+.wall-sensor > .link-button { align-self: flex-start; }

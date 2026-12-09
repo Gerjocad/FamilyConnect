@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.3',
+    date: '2026-12-09',
+    title: 'Wandsensor per USB einrichten',
+    changes: [
+      'Familie & Profil → Geräte → Wanddisplay: neuer Link „Sensor per USB einrichten“',
+      'Firmware im Browser aufspielen und WLAN übertragen – wie beim Schlaflicht, ohne PC-Programm',
+      'Die App zeigt danach, ob WLAN, Server, Lichtsensor und Radar funktionieren',
+    ],
+  },
+  {
     version: '2.2',
     date: '2026-12-08',
     title: 'Einkäufe nachträglich bearbeiten',

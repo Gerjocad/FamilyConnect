@@ -18,7 +18,8 @@ erledigte wandern nach unten.
   fertig; ESP32-C3 SuperMini ist da. **App-Anbindung gebaut (17.11.):** Zeiten Schultage/freie Tage,
   Helligkeit, Vorschau, Einrichten per USB – noch nicht auf echter Hardware getestet. 
 - **Wandsensor** ([hardware/wandsensor](hardware/wandsensor/)) – Radar weckt das Wanddisplay, BH1750 schaltet den
-  Dark Mode. Fertig, noch nicht getestet.
+  Dark Mode. Teile sind da (09.12.). Firmware 2.0: Aufspielen im Browser und Einrichten per USB in der App
+  (Geräte → Wanddisplay → „Sensor per USB einrichten“). Noch nicht auf echter Hardware getestet.
 - **Zahnputzkamera** ([docs/plaene/zahnputz-kamera.md](docs/plaene/zahnputz-kamera.md)) – Kamera + KI-Auswertung,
   ob geputzt wird, dazu Geräuscherkennung der elektrischen Zahnbürste. Firmware, sobald die Teile da sind (erst
   Geräusch, dann Kamera); App-Einbindung („Punkt 2“) später. Keine Bilder speichern oder verschicken – Auswertung
@@ -35,6 +36,7 @@ Abhaken bzw. hier löschen, sobald es geklappt hat. Alles andere ist am PC/Brows
 - [ ] **Gehäuse-Testdruck Schlaflicht** – neues Raster (Lochabstand senkrecht 8,33 mm), Streuscheibe, Schrauben seitlich.
 - [ ] **„Wo bist du?“ automatische Antwort** auf echten Handys (Standort „Immer erlauben“).
 - [ ] **Smart Home mit den echten Tuya-Lampen und -Steckdosen** – schalten, dimmen.
+- [ ] **Wandsensor bauen und per App einrichten** – Display geht an/aus, Dark Mode bei Dunkelheit.
 - [ ] **Wanddisplay auf dem Fire-Tablet** – neuer dunkler Look, Haushaltsgeld, „Einkauf eintragen“-Tastenfeld.
 - [ ] **„Ich gehe einkaufen“ und Abendessen-Abstimmung** – kommen die Benachrichtigungen auf den Handys an?
 - [ ] **Anmeldung (v1.94)** – Sperre nach 5 Fehlversuchen samt Nachricht an den Admin, Passwort vergeben,

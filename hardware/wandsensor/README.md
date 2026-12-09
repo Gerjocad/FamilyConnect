@@ -8,7 +8,16 @@ eingestellten Zeit schwarz. Wird es dunkel, schaltet sie in den Dark Mode.
 | Ordner | Inhalt |
 | --- | --- |
 | `3d/` | `wandsensor.scad` (OpenSCAD, Parameter `board` = c3/s3) und fertige STL-Dateien |
-| `firmware/` | PlatformIO-Projekt, Umgebungen `c3` (ESP32-C3 SuperMini) und `s3` (ESP32-S3-DevKitC-1). `include/config.example.h` → `include/config.h` |
+| `firmware/` | PlatformIO-Projekt, Umgebungen `c3` (ESP32-C3 SuperMini) und `s3` (ESP32-S3-DevKitC-1). Feineinstellungen in `include/einstellungen.h`; `web-firmware.sh` baut die Datei fürs Aufspielen im Browser |
+| `anleitung/` | `einrichten-seite.py` fügt die Seite „Einrichten per App“ ins PDF ein |
+
+## Einrichten (Firmware 2.0)
+
+Am PC in Chrome/Edge: **Familie & Profil → Geräte → Wanddisplay → „Sensor per USB einrichten“**. Dort Firmware
+aufspielen und WLAN übertragen – Server und Display-Code kommen automatisch dazu. Das WLAN-Passwort geht nur über
+das USB-Kabel an den ESP32. Kein `config.h` mehr nötig.
+
+Blaue LED: langsam blinkend = nicht eingerichtet · schnell blinkend = verbindet · an = jemand da.
 
 ## Kurz: Verkabelung
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../api';
 import { formatTimestamp } from '../dates';
 import { onLiveChange } from '../live';
@@ -84,6 +85,7 @@ export function WallDisplays() {
           </button>
           <div className="wall-sensor">
             <SensorStatus sensor={d.sensor} />
+            <Link to={`/wandsensor/${d.id}/einrichten`} className="link-button">Sensor per USB einrichten</Link>
             <div className="row">
               <label>
                 Ruhemodus, wenn niemand da ist, nach
