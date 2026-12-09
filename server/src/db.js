@@ -151,6 +151,10 @@ const ADDED_COLUMNS = [
   ['families', 'points_task', 'INTEGER NOT NULL DEFAULT 5'],
   ['families', 'points_habit', 'INTEGER NOT NULL DEFAULT 2'],
   ['families', 'points_chore', 'INTEGER NOT NULL DEFAULT 5'],
+  // Punkte von Kindern erst nach Bestätigung durch Eltern (Standard: an)
+  ['families', 'points_approval', 'INTEGER NOT NULL DEFAULT 1'],
+  // approved | pending (wartet auf Eltern) | declined (abgelehnt – zählt nicht, bleibt zur Nachverfolgung)
+  ['points_ledger', 'status', "TEXT NOT NULL DEFAULT 'approved'"],
   ['families', 'locate_released', 'INTEGER NOT NULL DEFAULT 0'],
   ['families', 'show_f1', 'INTEGER NOT NULL DEFAULT 0'],
   ['event_icons', 'highlight', 'INTEGER NOT NULL DEFAULT 0'],

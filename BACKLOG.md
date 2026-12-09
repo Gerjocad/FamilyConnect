@@ -36,6 +36,7 @@ Abhaken bzw. hier löschen, sobald es geklappt hat. Alles andere ist am PC/Brows
 - [ ] **Gehäuse-Testdruck Schlaflicht** – neues Raster (Lochabstand senkrecht 8,33 mm), Streuscheibe, Schrauben seitlich.
 - [ ] **„Wo bist du?“ automatische Antwort** auf echten Handys (Standort „Immer erlauben“).
 - [ ] **Smart Home mit den echten Tuya-Lampen und -Steckdosen** – schalten, dimmen.
+- [ ] **Punkte bestätigen (v2.4)** – kommt die Nachricht bei beiden Eltern an, wenn ein Kind abhakt? Bekommt das Kind Bescheid?
 - [ ] **Wandsensor bauen und per App einrichten** – Display geht an/aus, Dark Mode bei Dunkelheit.
 - [ ] **Wanddisplay auf dem Fire-Tablet** – neuer dunkler Look, Haushaltsgeld, „Einkauf eintragen“-Tastenfeld.
 - [ ] **„Ich gehe einkaufen“ und Abendessen-Abstimmung** – kommen die Benachrichtigungen auf den Handys an?

@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.4',
+    date: '2026-12-09',
+    title: 'Punkte: Eltern bestätigen',
+    changes: [
+      'Hakt ein Kind eine Aufgabe, Gewohnheit oder einen Dienst selbst ab, bekommen beide Eltern eine Nachricht',
+      'Die Punkte zählen erst, wenn einer von euch auf der Punkte-Seite ✓ bestätigt – oder ✕ ablehnt; „Alle bestätigen“ geht auch',
+      'Das Kind sieht, was noch wartet, und bekommt Bescheid, wenn bestätigt wurde',
+      'Haken Eltern für ein Kind ab, zählt es sofort. Abschaltbar in den Punkte-Einstellungen',
+    ],
+  },
+  {
     version: '2.3',
     date: '2026-12-09',
     title: 'Wandsensor per USB einrichten',

@@ -40,7 +40,7 @@ export function habitsRouter(db, { auth, member, publish }) {
       'INSERT INTO habit_checkins (family_id, habit_id, user_id, date, source, created_by) VALUES (?, ?, ?, ?, ?, ?)'
     ).run(habit.family_id, habit.id, userId, date, source, req.user.id);
     publish(habit.family_id, 'checkins');
-    awardPoints(db, { familyId: habit.family_id, userId, source: 'habit', ref: `habit:${habit.id}:${userId}:${date}`, reason: `${habit.emoji ?? ''} ${habit.title}`.trim(), publish });
+    awardPoints(db, { familyId: habit.family_id, userId, source: 'habit', ref: `habit:${habit.id}:${userId}:${date}`, reason: `${habit.emoji ?? ''} ${habit.title}`.trim(), publish, by: req.user.id });
     const row = db.prepare('SELECT * FROM habit_checkins WHERE id = ?').get(lastInsertRowid);
     res.status(201).json({ checkin: serializeCheckin(row), already: false, habit: { id: habit.id, title: habit.title, emoji: habit.emoji, family_id: habit.family_id } });
   }

@@ -7,7 +7,7 @@ import { Modal } from '../components/Modal';
 import { useAsync } from '../components/useAsync';
 import { formatShortDay } from '../dates';
 import { usePermissions } from '../permissions';
-import { BONUS_REASONS, MINUS_REASONS, REWARD_IDEAS, usePoints, type PointsData, type PointsPerson, type Reward } from '../points';
+import { BONUS_REASONS, MINUS_REASONS, REWARD_IDEAS, usePoints, type PointsData, type PointsEntry, type PointsPerson, type Reward } from '../points';
 import { useFamily } from '../session';
 
 const when = (sql: string) => formatShortDay(new Date(`${sql.replace(' ', 'T')}Z`));
@@ -43,6 +43,7 @@ function ManagerView({ data, base }: { data: PointsData; base: string }) {
           <h2>⭐ Punkte & Belohnungen</h2>
           <ul>
             <li><b>Punkte sammeln</b> die Kinder automatisch: erledigte Aufgabe {data.settings.task}, Gewohnheit {data.settings.habit}, Dienst {data.settings.chore} Punkte. Wieder geöffnet = Punkte weg.</li>
+            <li><b>Bestätigen:</b> Hakt ein Kind selbst ab, bekommt ihr eine Nachricht – die Punkte zählen erst, wenn einer von euch bestätigt (abschaltbar).</li>
             <li><b>Bonus oder Abzug</b> vergebt ihr von Hand, immer mit Grund („Oma geholfen“ +10).</li>
             <li><b>Belohnungen</b> legt ihr fest (z. B. 📱 30 Min. Tablet = 20). Kinder tippen „Einlösen“, ihr bekommt eine Nachricht und sagt Ja oder Nein – erst dann werden die Punkte abgezogen.</li>
             <li>Keine Rangliste zwischen den Kindern – jedes sieht nur seinen eigenen Stand.</li>
@@ -73,6 +74,8 @@ function ManagerView({ data, base }: { data: PointsData; base: string }) {
             </section>
           )}
 
+          {data.pending.length > 0 && <PendingCard entries={data.pending} base={base} />}
+
           {collectors.length === 0 ? (
             <EmptyState icon="star" title="Niemand sammelt Punkte">
               <p className="muted">Unten bei den Einstellungen auswählen, wer Punkte sammelt.</p>
@@ -87,7 +90,7 @@ function ManagerView({ data, base }: { data: PointsData; base: string }) {
                     <div className="points-person-main">
                       <strong>{m.name.split(' ')[0]}</strong>
                       <span className="points-balance">⭐ {p.balance}</span>
-                      <small className="muted">diese Woche +{p.week}{p.reserved ? ` · ${p.reserved} vorgemerkt` : ''}</small>
+                      <small className="muted">diese Woche +{p.week}{p.pending ? ` · ${p.pending} warten` : ''}{p.reserved ? ` · ${p.reserved} vorgemerkt` : ''}</small>
                     </div>
                     <div className="points-person-actions">
                       <button className="button small" onClick={() => setBonusFor({ person: p, sign: 1 })}><Icon name="plus" size={16} /> Bonus</button>
@@ -113,6 +116,10 @@ function ManagerView({ data, base }: { data: PointsData; base: string }) {
             <label className="checkbox">
               <input type="checkbox" checked={data.settings.enabled} disabled={busy} onChange={(e) => void settings({ enabled: e.target.checked })} />
               Punkte sammeln (automatisch für Aufgaben, Gewohnheiten, Dienste)
+            </label>
+            <label className="checkbox">
+              <input type="checkbox" checked={data.settings.approval} disabled={busy} onChange={(e) => void settings({ approval: e.target.checked })} />
+              Eltern bestätigen die Punkte, wenn ein Kind selbst abhakt
             </label>
             <div className="points-amounts">
               {([['task', '✅ Aufgabe'], ['habit', '🔁 Gewohnheit'], ['chore', '🧹 Dienst']] as const).map(([key, label]) => (
@@ -249,6 +256,49 @@ function RewardsManager({ rewards, base }: { rewards: Reward[]; base: string }) 
   );
 }
 
+/** Eltern: abgehakte Sachen der Kinder bestätigen oder ablehnen */
+function PendingCard({ entries, base }: { entries: PointsEntry[]; base: string }) {
+  const { member } = useFamily();
+  const { busy, error, run } = useAsync();
+  const decide = (decision: 'approve' | 'decline', ids: number[]) =>
+    void run(() => api(`${base}/entries/${decision}`, { method: 'POST', body: { ids } }));
+  const byChild = [...new Set(entries.map((e) => e.user_id))].map((id) => ({ id, list: entries.filter((e) => e.user_id === id) }));
+  return (
+    <section className="card points-pending">
+      <h2>Bitte bestätigen</h2>
+      {byChild.map(({ id, list }) => {
+        const m = member(id);
+        return (
+          <div key={id} className="points-pending-child">
+            <div className="points-pending-head">
+              {m && <Avatar member={m} size={28} />}
+              <strong>{m?.name.split(' ')[0]}</strong>
+              <span className="spacer" />
+              {list.length > 1 && (
+                <button className="button small primary" disabled={busy} onClick={() => decide('approve', list.map((e) => e.id))}>
+                  Alle bestätigen (+{list.reduce((a, e) => a + e.amount, 0)})
+                </button>
+              )}
+            </div>
+            <ul className="points-history">
+              {list.map((h) => (
+                <li key={h.id}>
+                  <span aria-hidden>{SOURCE_ICON[h.source] ?? '⭐'}</span>
+                  <span className="points-row-main"><span>{h.reason}</span><small className="muted">{when(h.created_at)}</small></span>
+                  <strong className="pending">+{h.amount}</strong>
+                  <button className="icon-button subtle" aria-label="Ablehnen" disabled={busy} onClick={() => decide('decline', [h.id])}><Icon name="close" size={16} /></button>
+                  <button className="icon-button" aria-label="Bestätigen" disabled={busy} onClick={() => decide('approve', [h.id])}><Icon name="check" size={16} /></button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {error && <p className="error">{error}</p>}
+    </section>
+  );
+}
+
 function History({ data, base, canDelete = false }: { data: PointsData; base: string; canDelete?: boolean }) {
   const { member } = useFamily();
   const { busy, run } = useAsync();
@@ -262,11 +312,11 @@ function History({ data, base, canDelete = false }: { data: PointsData; base: st
         {list.map((h) => (
           <li key={h.id}>
             <span aria-hidden>{SOURCE_ICON[h.source] ?? '⭐'}</span>
-            <span className="points-row-main">
-              <span>{h.reason}</span>
+            <span className={`points-row-main ${h.status === 'declined' ? 'declined' : ''}`}>
+              <span><span className="points-reason">{h.reason}</span>{h.status === 'declined' && <small className="muted"> · nicht bestätigt</small>}</span>
               <small className="muted">{canDelete && `${member(h.user_id)?.name.split(' ')[0] ?? ''} · `}{when(h.created_at)}</small>
             </span>
-            <strong className={h.amount > 0 ? 'plus' : 'minus'}>{h.amount > 0 ? `+${h.amount}` : `−${-h.amount}`}</strong>
+            <strong className={h.status === 'declined' ? 'pending struck' : h.amount > 0 ? 'plus' : 'minus'}>{h.amount > 0 ? `+${h.amount}` : `−${-h.amount}`}</strong>
             {canDelete && h.source === 'bonus' && (
               <button className="icon-button subtle" aria-label="Buchung löschen" disabled={busy} onClick={() => confirm('Diese Buchung löschen?') && void run(() => api(`${base}/entries/${h.id}`, { method: 'DELETE' }))}>
                 <Icon name="close" size={16} />
@@ -304,7 +354,23 @@ function ChildView({ data, base }: { data: PointsData; base: string }) {
         <span className="points-hero-number">{me.balance}</span>
         <span className="muted">Punkte · diese Woche +{me.week}</span>
         {me.reserved > 0 && <small className="muted">davon {me.reserved} für Wünsche vorgemerkt</small>}
+        {me.pending > 0 && <small className="muted">+{me.pending} warten noch auf Mama oder Papa</small>}
       </section>
+
+      {data.pending.length > 0 && (
+        <section className="card">
+          <h2>Wartet auf Bestätigung</h2>
+          <ul className="points-history">
+            {data.pending.map((h) => (
+              <li key={h.id}>
+                <span aria-hidden>{SOURCE_ICON[h.source] ?? '⭐'}</span>
+                <span className="points-row-main"><span>{h.reason}</span><small className="muted">{when(h.created_at)}</small></span>
+                <strong className="pending">+{h.amount}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {pending.length > 0 && (
         <section className="card">

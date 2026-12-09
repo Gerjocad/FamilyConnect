@@ -1192,6 +1192,11 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .points-history li { display: flex; align-items: center; gap: 10px; }
 .points-history .plus { color: #2f9e44; }
 .points-history .minus { color: var(--danger); }
+.points-history .pending { color: var(--muted); }
+.points-history .declined .points-reason, .points-history .struck { text-decoration: line-through; opacity: 0.7; }
+.points-pending-child { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.points-pending-child + .points-pending-child { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 12px; }
+.points-pending-head { display: flex; align-items: center; gap: 8px; }
 .points-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 20px; }
 .points-hero-star { font-size: 2.2rem; }
 .points-hero-number { font-size: 3rem; font-weight: 800; line-height: 1; }

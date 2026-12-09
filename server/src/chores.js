@@ -55,7 +55,7 @@ export function choresRouter(db, { auth, member, publish }) {
     }
     upsert(found.chore.id, found.date, { done_by: req.user.id, done_at: new Date().toISOString() });
     // Punkte bekommt, wer dran war (auch wenn Eltern für ein Kind abhaken)
-    awardPoints(db, { familyId: req.familyId, userId: found.assignee ?? req.user.id, source: 'chore', ref: `chore:${found.chore.id}:${found.date}`, reason: `Dienst: ${found.chore.title}`, publish });
+    awardPoints(db, { familyId: req.familyId, userId: found.assignee ?? req.user.id, source: 'chore', ref: `chore:${found.chore.id}:${found.date}`, reason: `Dienst: ${found.chore.title}`, publish, by: req.user.id });
     publish(req.familyId, 'chores');
     res.status(204).end();
   });

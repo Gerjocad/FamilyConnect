@@ -59,7 +59,7 @@ describe('Punkte & Belohnungen', () => {
 
     assert.equal((await api(`${f}/points/settings`, { token: lea, method: 'PUT', body: { enabled: true } })).status, 403);
     assert.equal((await api(`${f}/points/settings`, { token: mama, method: 'PUT', body: { enabled: true, task: 500 } })).status, 400);
-    await api(`${f}/points/settings`, { token: mama, method: 'PUT', body: { enabled: true, task: 10 } });
+    await api(`${f}/points/settings`, { token: mama, method: 'PUT', body: { enabled: true, approval: false, task: 10 } });
     const overview = await points();
     assert.deepEqual(overview.people.map((p) => [p.user_id, p.collects]), [[ids.mama, false], [ids.lea, true], [ids.tom, true]], 'Kinder sammeln von selbst');
 
@@ -102,7 +102,7 @@ describe('Punkte & Belohnungen', () => {
   test('Bonus, Belohnungen einlösen, genehmigen, ablehnen, zurückziehen', async () => {
     const { mama, lea, tom, fid, ids } = await family();
     const f = `/families/${fid}`;
-    await api(`${f}/points/settings`, { token: mama, method: 'PUT', body: { enabled: true } });
+    await api(`${f}/points/settings`, { token: mama, method: 'PUT', body: { enabled: true, approval: false } });
     assert.equal((await api(`${f}/points/bonus`, { token: lea, method: 'POST', body: { user_id: ids.lea, amount: 100, reason: 'Ich' } })).status, 403);
     assert.equal((await api(`${f}/points/bonus`, { token: mama, method: 'POST', body: { user_id: ids.lea, amount: 50 } })).status, 400, 'Grund fehlt');
     assert.equal((await api(`${f}/points/bonus`, { token: mama, method: 'POST', body: { user_id: ids.lea, amount: 50, reason: 'Oma geholfen' } })).data.balance, 50);
@@ -141,5 +141,59 @@ describe('Punkte & Belohnungen', () => {
     // Wer sammelt: Tom raus
     await api(`${f}/points/settings`, { token: mama, method: 'PUT', body: { collectors: [ids.lea] } });
     assert.equal((await api(`${f}/points/rewards/${kino.id}/redeem`, { token: tom, method: 'POST' })).status, 403);
+  });
+
+  test('Bestätigung: Kind hakt ab → Eltern bekommen Nachricht und geben die Punkte frei', async () => {
+    const { mama, lea, fid, ids } = await family();
+    const f = `/families/${fid}`;
+    const points = async (token = mama) => (await api(`${f}/points`, { token })).data;
+    const person = async (userId) => (await points()).people.find((p) => p.user_id === userId);
+    await api(`${f}/points/settings`, { token: mama, method: 'PUT', body: { enabled: true, task: 10 } });
+    assert.equal((await points()).settings.approval, true, 'Standard: Bestätigung an');
+
+    const mk = async (title) => (await api(`${f}/tasks`, { token: mama, method: 'POST', body: { title, assignee_id: ids.lea } })).data;
+    const a = await mk('Zimmer aufräumen');
+    const b = await mk('Müll rausbringen');
+    const c = await mk('Tisch decken');
+    sent.length = 0;
+    await api(`${f}/tasks/${a.id}`, { token: lea, method: 'PATCH', body: { done: true } });
+    await api(`${f}/tasks/${b.id}`, { token: lea, method: 'PATCH', body: { done: true } });
+    let lp = await person(ids.lea);
+    assert.equal(lp.balance, 0, 'zählt noch nicht');
+    assert.equal(lp.pending, 20);
+    const ask = sent.filter(([to]) => to.includes(ids.mama));
+    assert.equal(ask.length, 2);
+    assert.match(ask[0][1].title, /Lea: Aufgabe: Zimmer aufräumen/);
+    assert.match(ask[0][1].body, /\+10 Punkte – bitte bestätigen/);
+    // Kind sieht seine wartenden Punkte, darf aber nicht selbst bestätigen
+    assert.equal((await points(lea)).pending.length, 2);
+    const pend = (await points()).pending;
+    assert.equal((await api(`${f}/points/entries/approve`, { token: lea, method: 'POST', body: { ids: pend.map((p) => p.id) } })).status, 403);
+
+    // Eltern haken für das Kind ab → zählt sofort
+    await api(`${f}/tasks/${c.id}`, { token: mama, method: 'PATCH', body: { done: true } });
+    assert.equal((await person(ids.lea)).balance, 10);
+
+    sent.length = 0;
+    const one = pend.find((p) => p.reason.includes('Zimmer'));
+    const two = pend.find((p) => p.reason.includes('Müll'));
+    assert.equal((await api(`${f}/points/entries/approve`, { token: mama, method: 'POST', body: { ids: [one.id] } })).data.changed, 1);
+    await api(`${f}/points/entries/decline`, { token: mama, method: 'POST', body: { ids: [two.id] } });
+    lp = await person(ids.lea);
+    assert.equal(lp.balance, 20);
+    assert.equal(lp.pending, 0);
+    assert.deepEqual(sent.map(([to, m]) => [to, m.title]), [[[ids.lea], '⭐ +10 Punkte'], [[ids.lea], 'Punkte nicht bestätigt']]);
+    assert.equal((await points()).history.find((h) => h.id === two.id).status, 'declined');
+    // schon entschieden → nichts mehr zu tun
+    assert.equal((await api(`${f}/points/entries/approve`, { token: mama, method: 'POST', body: { ids: [two.id] } })).data.changed, 0);
+
+    // Häkchen zurücknehmen entfernt auch wartende Punkte; Bestätigung aus → Wartendes zählt
+    const d = await mk('Spülmaschine');
+    await api(`${f}/tasks/${d.id}`, { token: lea, method: 'PATCH', body: { done: true } });
+    assert.equal((await person(ids.lea)).pending, 10);
+    await api(`${f}/points/settings`, { token: mama, method: 'PUT', body: { approval: false } });
+    lp = await person(ids.lea);
+    assert.equal(lp.pending, 0);
+    assert.equal(lp.balance, 30);
   });
 });

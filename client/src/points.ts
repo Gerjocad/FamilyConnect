@@ -4,8 +4,8 @@ import { api } from './api';
 import { onLiveChange } from './live';
 import { useFamily } from './session';
 
-export interface PointsSettings { enabled: boolean; task: number; habit: number; chore: number }
-export interface PointsPerson { user_id: number; collects: boolean; balance: number; reserved: number; week: number }
+export interface PointsSettings { enabled: boolean; approval: boolean; task: number; habit: number; chore: number }
+export interface PointsPerson { user_id: number; collects: boolean; balance: number; reserved: number; pending: number; week: number }
 export interface Reward { id: number; title: string; emoji: string; cost: number }
 export interface Redemption {
   id: number;
@@ -18,12 +18,14 @@ export interface Redemption {
   created_at: string;
   decided_at: string | null;
 }
-export interface PointsEntry { id: number; user_id: number; amount: number; reason: string; source: string; created_by: number | null; created_at: string }
+export interface PointsEntry { id: number; user_id: number; amount: number; reason: string; source: string; status?: 'approved' | 'pending' | 'declined'; created_by?: number | null; created_at: string }
 export interface PointsData {
   settings: PointsSettings;
   people: PointsPerson[];
   rewards: Reward[];
   redemptions: Redemption[];
+  /** wartet auf Bestätigung durch die Eltern */
+  pending: PointsEntry[];
   history: PointsEntry[];
 }
 

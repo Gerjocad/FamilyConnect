@@ -3,6 +3,8 @@
 // Aufgaben, abgehakte Gewohnheiten und Dienste; Eltern können Bonus- oder Abzugspunkte mit Grund vergeben.
 // Belohnungen legen die Eltern an; einlösen = Anfrage an die Eltern, die Punkte sind solange vorgemerkt.
 // Alles läuft über ein Punktebuch (points_ledger) – der Kontostand ist die Summe, nichts wird überschrieben.
+// Bestätigung (families.points_approval): Hakt ein Kind selbst ab, ist die Buchung erst „pending“ – die Eltern
+// bekommen eine Nachricht, einer von beiden bestätigt (zählt) oder lehnt ab. Haken Eltern ab, zählt es sofort.
 import { Router } from 'express';
 import { isManager } from './permissions.js';
 
@@ -11,9 +13,10 @@ export const DEFAULT_POINTS = { task: 5, habit: 2, chore: 5 };
 const MAX_POINTS = 1000;
 
 const settingsOf = (db, familyId) => {
-  const f = db.prepare('SELECT points_enabled, points_task, points_habit, points_chore FROM families WHERE id = ?').get(familyId);
+  const f = db.prepare('SELECT points_enabled, points_approval, points_task, points_habit, points_chore FROM families WHERE id = ?').get(familyId);
   return {
     enabled: Boolean(f?.points_enabled),
+    approval: f ? Boolean(f.points_approval) : true,
     task: f?.points_task ?? DEFAULT_POINTS.task,
     habit: f?.points_habit ?? DEFAULT_POINTS.habit,
     chore: f?.points_chore ?? DEFAULT_POINTS.chore,
@@ -31,18 +34,34 @@ const collects = (db, familyId, userId) => {
  * Punkte automatisch gutschreiben (Aufgabe, Gewohnheit, Dienst). Jede Erledigung hat einen eindeutigen `ref`,
  * damit doppeltes Abhaken nichts doppelt zählt und Rückgängig genau diese Punkte wieder abzieht.
  */
-export function awardPoints(db, { familyId, userId, source, ref, reason, publish }) {
+export function awardPoints(db, { familyId, userId, source, ref, reason, publish, by }) {
   if (!userId) return false;
   const settings = settingsOf(db, familyId);
   if (!settings.enabled || !collects(db, familyId, userId)) return false;
   const amount = settings[source];
   if (!amount) return false;
+  // `by` = wer abgehakt hat; Eltern/Admins brauchen keine Bestätigung
+  const actor = db.prepare('SELECT role FROM memberships WHERE family_id = ? AND user_id = ?').get(familyId, by ?? userId);
+  const pending = settings.approval && !isManager(actor?.role);
+  const text = String(reason).slice(0, 200);
   const { changes } = db.prepare(
-    'INSERT OR IGNORE INTO points_ledger (family_id, user_id, amount, reason, source, ref) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(familyId, userId, amount, String(reason).slice(0, 200), source, ref);
-  if (changes) publish?.(familyId, 'points');
+    'INSERT OR IGNORE INTO points_ledger (family_id, user_id, amount, reason, source, ref, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(familyId, userId, amount, text, source, ref, pending ? 'pending' : 'approved');
+  if (changes) {
+    publish?.(familyId, 'points');
+    if (pending) {
+      const ids = managerIds(db, familyId);
+      pushers.get(db)?.notify?.(ids, { title: `⭐ ${firstName(db, userId)}: ${text}`, body: `+${amount} Punkte – bitte bestätigen`, path: '/punkte' });
+    }
+  }
   return changes > 0;
 }
+
+// Push pro Datenbank (wird von pointsRouter gesetzt), damit awardPoints aus Aufgaben/Diensten/Gewohnheiten benachrichtigen kann
+const pushers = new WeakMap();
+const managerIds = (db, familyId) =>
+  db.prepare("SELECT user_id FROM memberships WHERE family_id = ? AND role IN ('admin', 'parent')").all(familyId).map((r) => r.user_id);
+const firstName = (db, userId) => db.prepare('SELECT name FROM users WHERE id = ?').get(userId)?.name.split(' ')[0] ?? '';
 
 /** Erledigung zurückgenommen → die dafür gutgeschriebenen Punkte wieder abziehen */
 export function revokePoints(db, { familyId, ref, publish }) {
@@ -59,26 +78,28 @@ export function pointsForTaskChange(db, change, publish) {
   if (row.recurrence !== 'none') {
     // wiederkehrend: Abhaken setzt done nicht, sondern rückt das Fälligkeitsdatum vor
     if (row.due_date && before.due_date && row.due_date > before.due_date && !row.done) {
-      awardPoints(db, { familyId, userId: who, source: 'task', ref: `task:${row.id}:${before.due_date}`, reason: title, publish });
+      awardPoints(db, { familyId, userId: who, source: 'task', ref: `task:${row.id}:${before.due_date}`, reason: title, publish, by: user.id });
     }
     return;
   }
-  if (row.done && !before.done) awardPoints(db, { familyId, userId: who, source: 'task', ref: `task:${row.id}`, reason: title, publish });
+  if (row.done && !before.done) awardPoints(db, { familyId, userId: who, source: 'task', ref: `task:${row.id}`, reason: title, publish, by: user.id });
   if (!row.done && before.done) revokePoints(db, { familyId, ref: `task:${row.id}`, publish });
 }
 
 const balanceOf = (db, familyId, userId) =>
-  db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM points_ledger WHERE family_id = ? AND user_id = ?').get(familyId, userId).n;
+  db.prepare("SELECT COALESCE(SUM(amount), 0) AS n FROM points_ledger WHERE family_id = ? AND user_id = ? AND status = 'approved'").get(familyId, userId).n;
+const pendingOf = (db, familyId, userId) =>
+  db.prepare("SELECT COALESCE(SUM(amount), 0) AS n FROM points_ledger WHERE family_id = ? AND user_id = ? AND status = 'pending'").get(familyId, userId).n;
 const reservedOf = (db, familyId, userId) =>
   db.prepare("SELECT COALESCE(SUM(cost), 0) AS n FROM reward_redemptions WHERE family_id = ? AND user_id = ? AND status = 'pending'").get(familyId, userId).n;
 
 export function pointsRouter(db, { auth, member, publish, push }) {
   const router = Router();
+  pushers.set(db, push);
   const base = '/api/families/:familyId/points';
   const managers = (req, res, next) => (isManager(req.role) ? next() : res.status(403).json({ error: 'Das machen die Eltern' }));
   const notifyManagers = (familyId, message) => {
-    const ids = db.prepare("SELECT user_id FROM memberships WHERE family_id = ? AND role IN ('admin', 'parent')").all(familyId).map((r) => r.user_id);
-    push?.notify?.(ids, { ...message, path: '/punkte' });
+    push?.notify?.(managerIds(db, familyId), { ...message, path: '/punkte' });
   };
   const nameOf = (userId) => db.prepare('SELECT name FROM users WHERE id = ?').get(userId)?.name.split(' ')[0] ?? '';
   const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
@@ -99,7 +120,8 @@ export function pointsRouter(db, { auth, member, publish, push }) {
       collects: collectsRow(m),
       balance: balanceOf(db, req.familyId, m.user_id),
       reserved: reservedOf(db, req.familyId, m.user_id),
-      week: db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM points_ledger WHERE family_id = ? AND user_id = ? AND amount > 0 AND created_at >= ?')
+      pending: pendingOf(db, req.familyId, m.user_id),
+      week: db.prepare("SELECT COALESCE(SUM(amount), 0) AS n FROM points_ledger WHERE family_id = ? AND user_id = ? AND amount > 0 AND status = 'approved' AND created_at >= ?")
         .get(req.familyId, m.user_id, weekStart).n,
     })).filter((p) => manager || p.user_id === req.user.id);
     const visibleUser = manager ? '' : ' AND user_id = ?';
@@ -109,7 +131,9 @@ export function pointsRouter(db, { auth, member, publish, push }) {
       people,
       rewards: db.prepare('SELECT id, title, emoji, cost FROM rewards WHERE family_id = ? AND active = 1 ORDER BY cost, title').all(req.familyId),
       redemptions: db.prepare(`SELECT * FROM reward_redemptions WHERE family_id = ?${visibleUser} ORDER BY status = 'pending' DESC, id DESC LIMIT 30`).all(...args),
-      history: db.prepare(`SELECT id, user_id, amount, reason, source, created_by, created_at FROM points_ledger WHERE family_id = ?${visibleUser} ORDER BY id DESC LIMIT 60`).all(...args),
+      // wartende Buchungen immer vollständig, sonst die letzten 60
+      pending: db.prepare(`SELECT id, user_id, amount, reason, source, created_at FROM points_ledger WHERE family_id = ? AND status = 'pending'${visibleUser} ORDER BY id`).all(...args),
+      history: db.prepare(`SELECT id, user_id, amount, reason, source, status, created_by, created_at FROM points_ledger WHERE family_id = ? AND status != 'pending'${visibleUser} ORDER BY id DESC LIMIT 60`).all(...args),
     });
   });
 
@@ -119,13 +143,16 @@ export function pointsRouter(db, { auth, member, publish, push }) {
     const current = settingsOf(db, req.familyId);
     const next = {
       enabled: typeof b.enabled === 'boolean' ? b.enabled : current.enabled,
+      approval: typeof b.approval === 'boolean' ? b.approval : current.approval,
       task: b.task === undefined ? current.task : int(b.task, 0, 100),
       habit: b.habit === undefined ? current.habit : int(b.habit, 0, 100),
       chore: b.chore === undefined ? current.chore : int(b.chore, 0, 100),
     };
     if ([next.task, next.habit, next.chore].includes(null)) return res.status(400).json({ error: 'Punkte je Art: 0 bis 100' });
-    db.prepare('UPDATE families SET points_enabled = ?, points_task = ?, points_habit = ?, points_chore = ? WHERE id = ?')
-      .run(next.enabled ? 1 : 0, next.task, next.habit, next.chore, req.familyId);
+    db.prepare('UPDATE families SET points_enabled = ?, points_approval = ?, points_task = ?, points_habit = ?, points_chore = ? WHERE id = ?')
+      .run(next.enabled ? 1 : 0, next.approval ? 1 : 0, next.task, next.habit, next.chore, req.familyId);
+    // Bestätigung ausgeschaltet → was noch wartet, zählt jetzt
+    if (!next.approval) db.prepare("UPDATE points_ledger SET status = 'approved' WHERE family_id = ? AND status = 'pending'").run(req.familyId);
     if (b.collectors !== undefined) {
       if (!Array.isArray(b.collectors)) return res.status(400).json({ error: 'collectors muss eine Liste sein' });
       db.prepare('UPDATE memberships SET collects_points = 0 WHERE family_id = ?').run(req.familyId);
@@ -156,6 +183,29 @@ export function pointsRouter(db, { auth, member, publish, push }) {
     }
     publish(req.familyId, 'points');
     res.status(201).json({ balance: balanceOf(db, req.familyId, userId) });
+  });
+
+  // Bestätigen oder ablehnen: { ids: [..] } – mehrere auf einmal, damit „alle bestätigen“ nur eine Nachricht schickt
+  router.post(`${base}/entries/:decision`, auth, member, managers, (req, res) => {
+    const decision = req.params.decision;
+    if (decision !== 'approve' && decision !== 'decline') return res.status(404).json({ error: 'Unbekannte Aktion' });
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Number.isInteger).slice(0, 500) : [];
+    if (!ids.length) return res.status(400).json({ error: 'Nichts ausgewählt' });
+    const rows = ids.map((id) => db.prepare("SELECT * FROM points_ledger WHERE family_id = ? AND id = ? AND status = 'pending'").get(req.familyId, id)).filter(Boolean);
+    const status = decision === 'approve' ? 'approved' : 'declined';
+    const set = db.prepare("UPDATE points_ledger SET status = ?, created_by = ? WHERE id = ? AND status = 'pending'");
+    for (const row of rows) set.run(status, req.user.id, row.id);
+    // eine Nachricht pro Kind
+    const byUser = Map.groupBy(rows, (row) => row.user_id);
+    for (const [userId, list] of byUser) {
+      const sum = list.reduce((a, row) => a + row.amount, 0);
+      const what = list.length === 1 ? list[0].reason : `${list.length} Sachen`;
+      push?.notify?.([userId], status === 'approved'
+        ? { title: `⭐ +${sum} Punkte`, body: `${firstName(db, req.user.id)} hat bestätigt: ${what}`, path: '/punkte' }
+        : { title: `Punkte nicht bestätigt`, body: `${firstName(db, req.user.id)}: ${what}`, path: '/punkte' });
+    }
+    if (rows.length) publish(req.familyId, 'points');
+    res.json({ changed: rows.length });
   });
 
   // Buchung löschen (z. B. versehentlicher Bonus)
