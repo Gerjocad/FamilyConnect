@@ -221,6 +221,61 @@ const ADDED_COLUMNS = [
 ];
 
 const ADDED_TABLES = `
+-- Autos: Kilometerstand, Wartungsplan (Service, TÜV …) und Serviceheft (was wann bei wie viel km gemacht wurde)
+CREATE TABLE IF NOT EXISTS cars (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  make TEXT NOT NULL DEFAULT 'other',
+  model TEXT NOT NULL DEFAULT '',
+  plate TEXT NOT NULL DEFAULT '',
+  first_registration TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  -- zuletzt nach dem Kilometerstand gefragt (JJJJ-MM-TT)
+  km_asked TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS car_mileage (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  car_id INTEGER NOT NULL REFERENCES cars(id) ON DELETE CASCADE,
+  km INTEGER NOT NULL,
+  date TEXT NOT NULL,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS car_mileage_car ON car_mileage(car_id, date);
+-- Wartungspunkte: alle every_km und/oder every_months; months = feste Monate (z. B. Reifenwechsel „4,10“);
+-- next_date = von Hand eingetragener nächster Termin (z. B. TÜV-Plakette)
+CREATE TABLE IF NOT EXISTS car_tasks (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  car_id INTEGER NOT NULL REFERENCES cars(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  emoji TEXT NOT NULL DEFAULT '🔧',
+  every_km INTEGER,
+  every_months INTEGER,
+  months TEXT NOT NULL DEFAULT '',
+  next_date TEXT,
+  hint TEXT NOT NULL DEFAULT '',
+  -- zuletzt verschickte Erinnerung (Stufe:Fälligkeit), damit jede nur einmal kommt
+  notified TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS car_log (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  car_id INTEGER NOT NULL REFERENCES cars(id) ON DELETE CASCADE,
+  task_id INTEGER REFERENCES car_tasks(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  date TEXT NOT NULL,
+  km INTEGER,
+  cost INTEGER,
+  note TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS car_log_car ON car_log(car_id, date);
 -- Extrakonten (Erspartes): gehören einer Person und sind nur für sie sichtbar. Monatlich „was übrig bleibt“
 -- (rest) oder ein fester Betrag (fixed); Startstand + abgehakte Überweisungen (finance_checks saving:<id>) = Kontostand
 CREATE TABLE IF NOT EXISTS finance_savings (

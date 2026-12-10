@@ -12,6 +12,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.7',
+    date: '2026-12-10',
+    title: 'Neu: Autos mit Wartungsplan',
+    changes: [
+      'Neuer Reiter „Autos“ (nur Eltern, unter Zuhause): Autos anlegen, Kilometerstand eintragen',
+      'Wartungsplan mit Richtwerten je Marke (Ford, Mercedes): Inspektion bzw. Service A/B, TÜV, Bremsflüssigkeit, Reifenwechsel, Zündkerzen, Zahnriemen – alles änderbar',
+      'Erst nach dem ersten Kilometerstand wird gerechnet: fällig bei x km oder bis Datum – was zuerst kommt; die km pro Jahr lernt die App aus euren Einträgen',
+      'Serviceheft: „Erledigt“ mit Datum, Kilometerstand, Kosten und Notiz – auch freie Einträge wie Reparaturen',
+      'Erinnerung per Push an die Eltern, wenn etwas bald ansteht oder überfällig ist, und einmal im Monat an den Kilometerstand',
+    ],
+  },
+  {
     version: '2.6.1',
     date: '2026-12-10',
     title: 'Übersicht: Termine wieder der Reihe nach',

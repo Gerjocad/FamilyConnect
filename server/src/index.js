@@ -12,6 +12,7 @@ import { syncAllFeeds } from './calendarFeeds.js';
 import { runRoutines } from './routines.js';
 import { checkLoanReminders } from './loans.js';
 import { checkExamReminders } from './school.js';
+import { checkCarReminders } from './cars.js';
 import { SpotifyClient } from './spotify.js';
 import { TuyaClient } from './tuya.js';
 import { readInstalled, ServerUpdate } from './serverUpdate.js';
@@ -57,6 +58,7 @@ setInterval(() => {
   try {
     checkLoanReminders(db, push);
     checkExamReminders(db, push);
+    checkCarReminders(db, push);
   } catch (err) {
     console.error('Ausleih-Erinnerungen:', err.message);
   }

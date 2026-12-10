@@ -1647,3 +1647,43 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .paste-link { align-self: flex-start; font-size: 0.9rem; margin-top: -4px; }
 .paste-preview { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
 .paste-preview .check-row { padding: 4px 0; }
+
+/* Autos */
+.car-list, .car-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.card.car-card { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; border-left: 4px solid var(--border); }
+.card.car-card.soon, .card.car-task.soon { border-left-color: #f59f00; }
+.card.car-card.overdue, .card.car-task.overdue { border-left-color: var(--danger); }
+.car-icon { font-size: 1.8rem; line-height: 1; }
+.car-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.car-main h1 { margin: 0; font-size: 1.4rem; }
+.car-hint { color: var(--accent-strong); font-weight: 600; font-size: 0.9rem; }
+.car-badge.soon { background: #fff3bf; color: #8a5a00; }
+.car-badge.overdue { background: #ffe3e3; color: var(--danger); }
+.card.car-head { display: flex; align-items: center; gap: 12px; }
+.card.car-km.first { border: 2px solid var(--accent); }
+.card.car-km.first p { margin: 4px 0 10px; }
+.car-km-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.car-km-row > div { display: flex; flex-direction: column; }
+.car-km-value { font-size: 1.6rem; font-weight: 700; }
+.car-km-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 10px; }
+.car-km-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; flex: 1 1 130px; }
+.car-km-form .error { flex-basis: 100%; margin: 0; }
+.card.car-task { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-left: 4px solid var(--border); }
+.card.car-task.ok { border-left-color: #40c057; }
+.car-task-emoji { font-size: 1.5rem; line-height: 1; }
+.car-task-actions { display: flex; align-items: center; gap: 4px; }
+.car-status { font-weight: 600; font-size: 0.92rem; }
+.car-status.ok { color: #2b8a3e; }
+.car-status.soon { color: #b07400; }
+.car-status.overdue { color: var(--danger); }
+.car-status.unknown { color: var(--muted); }
+.car-log { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; }
+.car-log li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.car-log-date { font-size: 0.85rem; color: var(--muted); flex: 0 0 92px; }
+.car-emoji-field { flex: 0 0 72px !important; }
+@media (prefers-color-scheme: dark) {
+  .car-status.ok { color: #69db7c; }
+  .car-status.soon { color: #ffd43b; }
+  .car-badge.soon { background: #5c4400; color: #ffe066; }
+  .car-badge.overdue { background: #5c1a1a; color: #ffa8a8; }
+}

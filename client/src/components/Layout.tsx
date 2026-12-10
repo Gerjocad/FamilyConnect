@@ -45,6 +45,7 @@ const NAV_GROUPS: { title?: string; closed?: boolean; items: NavItem[] }[] = [
   { title: 'Zuhause', items: [
     { to: '/smarthome', label: 'Smart Home', icon: 'bulb' },
     { to: '/finanzen', label: 'Finanzen', icon: 'wallet', managers: true },
+    { to: '/autos', label: 'Autos', icon: 'car', managers: true },
     { to: '/ausgeliehen', label: 'Ausgeliehen', icon: 'book' },
   ] },
   { title: 'Freizeit', items: [
