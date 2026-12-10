@@ -21,7 +21,8 @@ erledigte wandern nach unten.
   Dark Mode. Teile sind da (09.12.). Firmware 2.0: Aufspielen im Browser und Einrichten per USB in der App
   (Geräte → Wanddisplay → „Sensor per USB einrichten“). Noch nicht auf echter Hardware getestet.
 - **Autos** (v2.7) – Reiter „Autos“ mit Wartungsplan, Serviceheft und Push-Erinnerungen. Wartet auf die genauen
-  Daten (Modell/Motor, Erstzulassung, TÜV-Monat, letzter Service bei wie viel km). Die Push-Erinnerungen sind noch
+  Daten (HSN/TSN, Erstzulassung, TÜV-Monat, letzter Service bei wie viel km). HSN/TSN-Suche lädt das
+  KBA-Verzeichnis auf den Server (braucht `pdftotext`, kommt mit dem Update) – auf dem echten Server noch ungetestet. Die Push-Erinnerungen sind noch
   nicht auf echten Handys getestet.
 - **Zahnputzkamera** ([docs/plaene/zahnputz-kamera.md](docs/plaene/zahnputz-kamera.md)) – Kamera + KI-Auswertung,
   ob geputzt wird, dazu Geräuscherkennung der elektrischen Zahnbürste. Firmware, sobald die Teile da sind (erst

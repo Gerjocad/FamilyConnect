@@ -52,6 +52,11 @@ export interface Car {
   plate: string;
   first_registration: string | null;
   notes: string;
+  /** Fahrzeugschein Feld 2.1 / erste 3 Zeichen von 2.2 */
+  hsn: string;
+  tsn: string;
+  fuel: string;
+  kw: number | null;
   km: number | null;
   km_date: string | null;
   km_per_year: number;
@@ -59,6 +64,30 @@ export interface Car {
   km_estimated: boolean;
   tasks: CarTask[];
   log: CarLogEntry[];
+}
+
+/** Treffer aus dem KBA-Verzeichnis */
+export interface KbaType {
+  manufacturer: string;
+  brand: string;
+  name: string;
+  /** Typschlüssel vergeben am */
+  since: string;
+  fuel: string | null;
+  kw: number | null;
+  ccm: number | null;
+  make: CarMake;
+}
+
+/** „FOCUS,FOCUS(5-DOOR SEDAN)“ → „Focus“, „GOLF GTI“ → „Golf GTI“, „A 180 CDI“ bleibt */
+export function kbaModelName(t: KbaType) {
+  const first = t.name.split(/[,;]/)[0].trim();
+  return first.replace(/\p{Lu}{4,}/gu, (w) => w[0] + w.slice(1).toLowerCase());
+}
+
+/** „92 kW (125 PS) · 999 cm³ · Benzin“ */
+export function kbaDetails(t: { kw: number | null; ccm?: number | null; fuel: string | null }) {
+  return [t.kw && `${t.kw} kW (${Math.round(t.kw * 1.35962)} PS)`, t.ccm && `${t.ccm.toLocaleString('de-DE')} cm³`, t.fuel].filter(Boolean).join(' · ');
 }
 
 export const formatKm = (km: number) => `${km.toLocaleString('de-DE')} km`;
@@ -87,6 +116,7 @@ export function useCars() {
   };
   return {
     cars, error,
+    lookup: (hsn: string, tsn: string) => api<KbaType[]>(`${base}/lookup?hsn=${encodeURIComponent(hsn)}&tsn=${encodeURIComponent(tsn)}`, { timeoutMs: 120_000 }),
     addCar: async (data: Partial<Car>) => {
       const car = await api<Car>(base, { method: 'POST', body: data });
       await reload();

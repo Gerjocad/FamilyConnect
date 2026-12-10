@@ -218,6 +218,11 @@ const ADDED_COLUMNS = [
   // Farbschema der App (client/src/themes.ts)
   ['users', 'theme', "TEXT NOT NULL DEFAULT 'orange'"],
   ['meals', 'recipe_id', 'INTEGER REFERENCES recipes(id) ON DELETE SET NULL'],
+  // Autos: Schlüsselnummern aus dem Fahrzeugschein (2.1/2.2), Kraftstoff und Leistung laut KBA
+  ['cars', 'hsn', "TEXT NOT NULL DEFAULT ''"],
+  ['cars', 'tsn', "TEXT NOT NULL DEFAULT ''"],
+  ['cars', 'fuel', "TEXT NOT NULL DEFAULT ''"],
+  ['cars', 'kw', 'INTEGER'],
 ];
 
 const ADDED_TABLES = `

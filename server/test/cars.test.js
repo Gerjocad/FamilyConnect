@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { openDatabase } from '../src/db.js';
 import { checkCarReminders, taskStatus } from '../src/cars.js';
+import { KbaTypes, parseKbaText } from '../src/kba.js';
+import { SAMPLE } from './kba-sample.js';
 
 const sent = [];
 let server;
@@ -10,7 +12,8 @@ let base;
 let db;
 before(async () => {
   db = openDatabase(':memory:');
-  const app = createApp(db, { push: { notify: (ids, m) => sent.push([ids, m]), handleChange() {} } });
+  const kba = new KbaTypes({ load: async () => parseKbaText(SAMPLE) });
+  const app = createApp(db, { kba, push: { notify: (ids, m) => sent.push([ids, m]), handleChange() {} } });
   await new Promise((resolve) => { server = app.listen(0, resolve); });
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
@@ -100,6 +103,16 @@ describe('Autos', () => {
       assert.equal(titles.filter((t) => /Inspektion/.test(t)).length, 1, 'nur einmal');
       assert.ok(sent.every(([ids]) => ids.length === 1), 'nur an Eltern');
     }
+
+    // HSN/TSN nachschlagen, Diesel ohne Zündkerzen
+    const { data: found } = await api(`${f}/lookup?hsn=1313&tsn=CNM`, { token: cem });
+    assert.equal(found[0].name, 'A 180 CDI');
+    assert.equal(found[0].make, 'mercedes');
+    assert.equal((await api(`${f}/lookup?hsn=13&tsn=CNM`, { token: cem })).status, 400);
+    const { data: diesel } = await api(f, { token: cem, method: 'POST', body: { name: 'A', make: 'mercedes', hsn: '1313', tsn: 'cnm', fuel: 'Diesel', kw: 80 } });
+    assert.equal(diesel.tsn, 'CNM');
+    assert.ok(!diesel.tasks.some((t) => t.title === 'Zündkerzen'));
+    assert.equal((await api(`${f}/${diesel.id}`, { token: cem, method: 'DELETE' })).status, 204);
 
     // Auto löschen
     assert.equal((await api(`${f}/${amg.id}`, { token: cem, method: 'DELETE' })).status, 204);

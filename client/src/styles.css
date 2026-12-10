@@ -1687,3 +1687,11 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
   .car-badge.soon { background: #5c4400; color: #ffe066; }
   .car-badge.overdue { background: #5c1a1a; color: #ffa8a8; }
 }
+.car-kba { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+.car-kba-row { display: flex; align-items: flex-end; gap: 8px; }
+.car-kba-row label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 0; min-width: 0; }
+.car-kba-row input { width: 100%; }
+.car-kba-results { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.car-kba-results .chip { text-align: left; border-radius: 10px; }
+.car-kba-found { color: #2b8a3e; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .car-kba-found { color: #69db7c; } }

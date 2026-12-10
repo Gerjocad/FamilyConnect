@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.7.1',
+    date: '2026-12-10',
+    title: 'Autos: Suche nach HSN/TSN',
+    changes: [
+      'Beim Anlegen oder Bearbeiten eines Autos: HSN (Fahrzeugschein Feld 2.1) und TSN (Feld 2.2) eintragen → Marke, Modell, kW/PS, Hubraum und Kraftstoff werden ausgefüllt',
+      'Quelle ist das Typen-Verzeichnis des Kraftfahrt-Bundesamts; der Server lädt es beim ersten Suchen selbst (kann einmalig etwas dauern)',
+      'Diesel bekommen keinen Punkt „Zündkerzen“, Elektroautos auch keinen „Zahnriemen“',
+    ],
+  },
+  {
     version: '2.7',
     date: '2026-12-10',
     title: 'Neu: Autos mit Wartungsplan',

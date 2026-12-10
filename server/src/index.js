@@ -12,6 +12,7 @@ import { syncAllFeeds } from './calendarFeeds.js';
 import { runRoutines } from './routines.js';
 import { checkLoanReminders } from './loans.js';
 import { checkExamReminders } from './school.js';
+import { KbaTypes } from './kba.js';
 import { checkCarReminders } from './cars.js';
 import { SpotifyClient } from './spotify.js';
 import { TuyaClient } from './tuya.js';
@@ -43,7 +44,7 @@ const updater = new ServerUpdate({ requestFile: process.env.UPDATE_REQUEST_FILE,
 // Musik über Spotify (optional, siehe deploy/SPOTIFY.md)
 const spotify = new SpotifyClient({ configFile: process.env.SPOTIFY_CONFIG ?? '/etc/familyconnect/spotify.json' });
 const backup = new ServerBackup({ requestFile: process.env.BACKUP_REQUEST_FILE });
-const app = createApp(db, { staticDir: join(root, 'client', 'dist'), push, appRelease, uploadDir, recipeImporter, tuya, updater, spotify, backup, inviteOnly: true });
+const app = createApp(db, { staticDir: join(root, 'client', 'dist'), push, appRelease, uploadDir, recipeImporter, tuya, updater, spotify, backup, inviteOnly: true, kba: new KbaTypes({ cacheFile: join(dirname(dbFile), 'kba-sv42.json') }) });
 if (backup.enabled) watchBackup(db, backup, push);
 // Morgen-Nachricht und Abendessen-Umfrage: jede Minute prüfen (Server läuft in deutscher Zeit)
 setInterval(() => void runRoutines(db, { push, publish: app.locals.publish, weather: app.locals.weather }).catch((err) => console.error('Tagesabläufe:', err.message)), 60 * 1000).unref();

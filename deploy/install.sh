@@ -45,7 +45,7 @@ fi
 # --- Pakete ------------------------------------------------------------------
 say "Installiere Systempakete"
 apt-get update -q
-apt-get install -y -q curl git sqlite3 unzip ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https >/dev/null
+apt-get install -y -q curl git sqlite3 unzip poppler-utils ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https >/dev/null
 
 NODE_MAJOR="$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || true)"
 if [ -z "$NODE_MAJOR" ] || [ "$NODE_MAJOR" -lt 22 ]; then

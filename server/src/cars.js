@@ -32,6 +32,14 @@ const DEFAULT_TASKS = {
   ],
 };
 
+/** Wartungsplan zur Marke – Diesel brauchen keine Zündkerzen, E-Autos auch keinen Zahnriemen */
+function tasksFor(make, fuel = '') {
+  const electric = fuel === 'Elektro' || fuel === 'Wasserstoff';
+  const diesel = /Diesel/.test(fuel);
+  return [...DEFAULT_TASKS[make], ...COMMON].filter((t) =>
+    !((electric || diesel) && t.title === 'Zündkerzen') && !(electric && t.title === 'Zahnriemen'));
+}
+
 const addMonths = (key, n) => {
   const d = parseKey(key);
   const day = d.getUTCDate();
@@ -115,7 +123,7 @@ const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const dateOk = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const intOr = (v, min, max) => (v === null || v === undefined || v === '' ? null : Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max ? Number(v) : undefined);
 
-export function carsRouter(db, { auth, member, publish }) {
+export function carsRouter(db, { auth, member, publish, kba }) {
   const router = Router();
   const base = '/api/families/:familyId/cars';
   const managers = (req, res, next) => (isManager(req.role) ? next() : res.status(403).json({ error: 'Das machen die Eltern' }));
@@ -133,12 +141,31 @@ export function carsRouter(db, { auth, member, publish }) {
       plate: b.plate === undefined ? current.plate ?? '' : text(b.plate, 20).toUpperCase(),
       first_registration: b.first_registration === undefined ? current.first_registration ?? null : b.first_registration ? (dateOk(b.first_registration) ? b.first_registration : undefined) : null,
       notes: b.notes === undefined ? current.notes ?? '' : text(b.notes, 2000),
+      hsn: b.hsn === undefined ? current.hsn ?? '' : text(b.hsn, 4),
+      tsn: b.tsn === undefined ? current.tsn ?? '' : text(b.tsn, 3).toUpperCase(),
+      fuel: b.fuel === undefined ? current.fuel ?? '' : text(b.fuel, 40),
+      kw: b.kw === undefined ? current.kw ?? null : intOr(b.kw, 1, 2000),
     };
     if (!out.name) return { error: 'Bitte einen Namen angeben' };
     if (!out.make) return { error: 'Unbekannte Marke' };
     if (out.first_registration === undefined) return { error: 'Ungültige Erstzulassung' };
+    if (out.hsn && !/^\d{4}$/.test(out.hsn)) return { error: 'HSN hat 4 Ziffern (Fahrzeugschein Feld 2.1)' };
+    if (out.tsn && !/^[0-9A-Z]{3}$/.test(out.tsn)) return { error: 'TSN: die ersten 3 Zeichen aus Feld 2.2' };
+    if (out.kw === undefined) out.kw = null;
     return out;
   };
+
+  // Fahrzeugtyp über HSN/TSN beim KBA nachschlagen
+  router.get(`${base}/lookup`, auth, member, managers, async (req, res) => {
+    try {
+      const found = await kba?.lookup(req.query.hsn, req.query.tsn);
+      if (found === null || found === undefined) return res.status(400).json({ error: 'HSN: 4 Ziffern (Feld 2.1), TSN: 3 Zeichen (Feld 2.2)' });
+      res.json(found);
+    } catch (err) {
+      console.error('KBA-Verzeichnis:', err.message);
+      res.status(503).json({ error: 'Das KBA-Verzeichnis ist gerade nicht erreichbar – bitte später nochmal versuchen' });
+    }
+  });
 
   router.get(base, auth, member, managers, (req, res) => {
     res.json(db.prepare('SELECT * FROM cars WHERE family_id = ? ORDER BY id').all(req.familyId).map((c) => carDetails(db, c)));
@@ -147,11 +174,11 @@ export function carsRouter(db, { auth, member, publish }) {
   router.post(base, auth, member, managers, (req, res) => {
     const f = carFields(req.body ?? {});
     if (f.error) return res.status(400).json(f);
-    const { lastInsertRowid: id } = db.prepare('INSERT INTO cars (family_id, name, make, model, plate, first_registration, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(req.familyId, f.name, f.make, f.model, f.plate, f.first_registration, f.notes);
+    const { lastInsertRowid: id } = db.prepare('INSERT INTO cars (family_id, name, make, model, plate, first_registration, notes, hsn, tsn, fuel, kw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(req.familyId, f.name, f.make, f.model, f.plate, f.first_registration, f.notes, f.hsn, f.tsn, f.fuel, f.kw);
     // Wartungsplan mit Richtwerten für die Marke anlegen
     const insert = db.prepare('INSERT INTO car_tasks (family_id, car_id, title, emoji, every_km, every_months, months, hint, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    [...DEFAULT_TASKS[f.make], ...COMMON].forEach((t, i) =>
+    tasksFor(f.make, f.fuel).forEach((t, i) =>
       insert.run(req.familyId, id, t.title, t.emoji, t.every_km ?? null, t.every_months ?? null, t.months ?? '', t.hint ?? '', i));
     changed(req);
     res.status(201).json(carDetails(db, db.prepare('SELECT * FROM cars WHERE id = ?').get(id)));
@@ -162,8 +189,8 @@ export function carsRouter(db, { auth, member, publish }) {
     if (!car) return;
     const f = carFields(req.body ?? {}, car);
     if (f.error) return res.status(400).json(f);
-    db.prepare('UPDATE cars SET name = ?, make = ?, model = ?, plate = ?, first_registration = ?, notes = ? WHERE id = ?')
-      .run(f.name, f.make, f.model, f.plate, f.first_registration, f.notes, car.id);
+    db.prepare('UPDATE cars SET name = ?, make = ?, model = ?, plate = ?, first_registration = ?, notes = ?, hsn = ?, tsn = ?, fuel = ?, kw = ? WHERE id = ?')
+      .run(f.name, f.make, f.model, f.plate, f.first_registration, f.notes, f.hsn, f.tsn, f.fuel, f.kw, car.id);
     changed(req);
     res.json(carDetails(db, db.prepare('SELECT * FROM cars WHERE id = ?').get(car.id)));
   });

@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { useAsync } from '../components/useAsync';
-import { MAKE_LABEL, formatKm, useCars, type Car, type CarLogEntry, type CarMake, type CarTask } from '../cars';
+import { MAKE_LABEL, formatKm, kbaDetails, kbaModelName, useCars, type Car, type CarLogEntry, type CarMake, type CarTask, type KbaType } from '../cars';
 import { toDateKey } from '../dates';
 import { MONTH_NAMES, euro, parseEuro } from '../finance';
 
@@ -107,7 +107,7 @@ export function CarsPage() {
         </ul>
       )}
       {adding && (
-        <CarForm onClose={() => setAdding(false)} onSave={async (data) => {
+        <CarForm lookup={cars.lookup} onClose={() => setAdding(false)} onSave={async (data) => {
           const car = await cars.addCar(data);
           navigate(`/autos/${car.id}`);
         }} />
@@ -196,7 +196,7 @@ function CarDetail({ car, cars }: { car: Car; cars: Cars }) {
       <button className="link-button" onClick={() => setDone('free')}>＋ Etwas anderes eintragen (Reparatur, Ölstand …)</button>
 
       {editCar && (
-        <CarForm car={car} onClose={() => setEditCar(false)} onSave={(data) => cars.updateCar(car.id, data)}
+        <CarForm car={car} lookup={cars.lookup} onClose={() => setEditCar(false)} onSave={(data) => cars.updateCar(car.id, data)}
           onDelete={async () => { await cars.removeCar(car.id); navigate('/autos'); }} />
       )}
       {done && <DoneForm car={car} task={done === 'free' ? null : done} cars={cars} onClose={() => setDone(null)} />}
@@ -261,27 +261,87 @@ function ServiceLog({ car, cars }: { car: Car; cars: Cars }) {
   );
 }
 
-function CarForm({ car, onSave, onDelete, onClose }: { car?: Car; onSave(data: Partial<Car>): Promise<unknown>; onDelete?(): Promise<unknown>; onClose(): void }) {
+/** HSN/TSN aus dem Fahrzeugschein → Typ aus dem KBA-Verzeichnis */
+function KbaSearch({ hsn, tsn, setHsn, setTsn, lookup, onPick }: {
+  hsn: string; tsn: string; setHsn(v: string): void; setTsn(v: string): void;
+  lookup: Cars['lookup']; onPick(t: KbaType): void;
+}) {
+  const [results, setResults] = useState<KbaType[] | null>(null);
+  const [picked, setPicked] = useState<KbaType | null>(null);
+  const { busy, error, run } = useAsync();
+  const ready = /^\d{4}$/.test(hsn.trim()) && tsn.trim().length >= 3;
+  const pick = (t: KbaType) => { setPicked(t); onPick(t); };
+  const search = () => ready && void run(async () => {
+    setPicked(null);
+    const found = await lookup(hsn.trim(), tsn.trim());
+    setResults(found);
+    if (found.length === 1) pick(found[0]);
+  });
+  const enter = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
+  return (
+    <div className="field car-kba">
+      <span>Aus dem Fahrzeugschein <span className="hint">(optional – füllt Marke und Modell aus)</span></span>
+      <div className="car-kba-row">
+        <label>
+          HSN <small className="hint">Feld 2.1</small>
+          <input inputMode="numeric" value={hsn} onChange={(e) => setHsn(e.target.value)} onKeyDown={enter} placeholder="z. B. 8566" maxLength={4} />
+        </label>
+        <label>
+          TSN <small className="hint">Feld 2.2</small>
+          <input value={tsn} onChange={(e) => setTsn(e.target.value.toUpperCase())} onKeyDown={enter} placeholder="z. B. BPN" maxLength={10} autoCapitalize="characters" />
+        </label>
+        <button type="button" className="button" disabled={!ready || busy} onClick={search}><Icon name="search" size={16} /> Suchen</button>
+      </div>
+      {busy && <small className="hint">Suche im Verzeichnis des Kraftfahrt-Bundesamts … beim allerersten Mal kann das eine Minute dauern.</small>}
+      {error && <small className="error">{error}</small>}
+      {results?.length === 0 && <small className="error">Nichts gefunden – bitte HSN und die ersten 3 Zeichen der TSN prüfen.</small>}
+      {results && results.length > 1 && !picked && (
+        <div className="car-kba-results">
+          {results.map((t, i) => (
+            <button type="button" key={i} className="chip" onClick={() => pick(t)}>{t.brand || t.manufacturer} {kbaModelName(t)} · {kbaDetails(t)}</button>
+          ))}
+        </div>
+      )}
+      {picked && (
+        <small className="car-kba-found">✓ {picked.brand || picked.manufacturer} {kbaModelName(picked)} · {kbaDetails(picked)} · Typ seit {picked.since.slice(0, 4)}</small>
+      )}
+    </div>
+  );
+}
+
+function CarForm({ car, lookup, onSave, onDelete, onClose }: { car?: Car; lookup: Cars['lookup']; onSave(data: Partial<Car>): Promise<unknown>; onDelete?(): Promise<unknown>; onClose(): void }) {
   const [name, setName] = useState(car?.name ?? '');
   const [make, setMake] = useState<CarMake>(car?.make ?? 'ford');
   const [model, setModel] = useState(car?.model ?? '');
   const [plate, setPlate] = useState(car?.plate ?? '');
   const [reg, setReg] = useState(car?.first_registration?.slice(0, 7) ?? '');
   const [notes, setNotes] = useState(car?.notes ?? '');
+  const [hsn, setHsn] = useState(car?.hsn ?? '');
+  const [tsn, setTsn] = useState(car?.tsn ?? '');
+  const [fuel, setFuel] = useState(car?.fuel ?? '');
+  const [kw, setKw] = useState<number | null>(car?.kw ?? null);
   const { busy, error, run } = useAsync();
+  const fromKba = (t: KbaType) => {
+    setMake(t.make);
+    setModel(`${kbaModelName(t)} · ${kbaDetails(t)}`.slice(0, 80));
+    setFuel(t.fuel ?? '');
+    setKw(t.kw);
+    if (!name.trim()) setName(kbaModelName(t));
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      await onSave({ name, make, model, plate, first_registration: reg ? `${reg}-01` : null, notes });
+      await onSave({ name, make, model, plate, first_registration: reg ? `${reg}-01` : null, notes, hsn: hsn.trim(), tsn: tsn.trim().slice(0, 3), fuel, kw });
       onClose();
     });
   };
   return (
     <Modal title={car ? 'Auto bearbeiten' : 'Neues Auto'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
+        <KbaSearch hsn={hsn} tsn={tsn} setHsn={setHsn} setTsn={setTsn} lookup={lookup} onPick={fromKba} />
         <label>
           Name
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Focus" maxLength={60} required autoFocus={!car} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Focus" maxLength={60} required />
         </label>
         <div className="field">
           <span>Marke</span>
@@ -290,7 +350,7 @@ function CarForm({ car, onSave, onDelete, onClose }: { car?: Car; onSave(data: P
               <button type="button" key={m} className={`chip ${make === m ? 'chip-active' : ''}`} aria-pressed={make === m} onClick={() => setMake(m)}>{MAKE_LABEL[m]}</button>
             ))}
           </div>
-          {!car && <small className="hint">Danach steht ein Wartungsplan mit Richtwerten für die Marke bereit – alles änderbar.</small>}
+          {!car && <small className="hint">Danach steht ein Wartungsplan mit Richtwerten für die Marke bereit{/Diesel/.test(fuel) ? ' (Diesel: ohne Zündkerzen)' : fuel === 'Elektro' ? ' (Elektro: ohne Zündkerzen und Zahnriemen)' : ''} – alles änderbar.</small>}
         </div>
         <label>
           Modell / Motor <span className="hint">(optional)</span>
