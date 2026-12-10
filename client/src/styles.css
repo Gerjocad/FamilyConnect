@@ -1695,3 +1695,10 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .car-kba-results .chip { text-align: left; border-radius: 10px; }
 .car-kba-found { color: #2b8a3e; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .car-kba-found { color: #69db7c; } }
+.car-open-hint { margin: -4px 0 8px; font-size: 0.9rem; }
+.car-open { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; }
+.car-open li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); }
+.car-open-item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 2px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.car-open-item > span:first-child { font-size: 1.2rem; width: 1.6rem; text-align: center; }
+.car-base { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-radius: 12px; background: var(--surface-2); }
+.car-base .hint { flex-basis: 100%; }

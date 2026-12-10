@@ -43,8 +43,19 @@ function statusLines(task: CarTask): { main: string; sub: string } {
   else main = s.due_km != null ? `Bei ${formatKm(s.due_km)}` : '';
   if (s.due_km != null && !main.includes('km')) parts.unshift(`bei ${formatKm(s.due_km)}`);
   if (s.level === 'overdue' && s.due_date && s.due_date < toDateKey(new Date())) parts.push(`seit ${formatDate(s.due_date)}`);
-  if (s.last) parts.push(`zuletzt ${formatDate(s.last.date)}${s.last.km != null ? ` bei ${formatKm(s.last.km)}` : ''}`);
+  if (s.last?.base === 'never') parts.push('noch nie gemacht');
+  else if (s.last?.base === 'from') parts.push(`gerechnet ab ${formatDate(s.last.date)}${s.last.km != null ? ` (${formatKm(s.last.km)})` : ''}`);
+  else if (s.last) parts.push(`zuletzt ${formatDate(s.last.date)}${s.last.km != null ? ` bei ${formatKm(s.last.km)}` : ''}`);
   return { main, sub: parts.join(' · ') };
+}
+
+/** „alle 40.000 km oder 4 Jahre“ */
+function intervalText(task: CarTask) {
+  const parts: string[] = [];
+  if (task.every_km) parts.push(`alle ${formatKm(task.every_km)}`);
+  if (task.every_months) parts.push(task.every_months % 12 === 0 ? `${task.every_months === 12 ? 'jedes Jahr' : `alle ${task.every_months / 12} Jahre`}` : `alle ${task.every_months} Monate`);
+  if (task.months) parts.push(`jedes Jahr im ${task.months.split(',').map((m) => MONTH_NAMES[Number(m) - 1]).join(' und ')}`);
+  return parts.join(' oder ') || 'fester Termin';
 }
 
 /** dringendster Punkt für die Übersicht */
@@ -124,6 +135,8 @@ function CarDetail({ car, cars }: { car: Car; cars: Cars }) {
   const [editTask, setEditTask] = useState<CarTask | 'new' | null>(null);
   const tasks = [...car.tasks].sort((a, b) => !a.status || !b.status ? 0
     : LEVEL_ORDER[a.status.level] - LEVEL_ORDER[b.status.level] || (a.status.when ?? '9').localeCompare(b.status.when ?? '9'));
+  const known = tasks.filter((t) => t.status?.level !== 'unknown');
+  const unknown = tasks.filter((t) => t.status?.level === 'unknown');
 
   return (
     <section className="page">
@@ -168,7 +181,7 @@ function CarDetail({ car, cars }: { car: Car; cars: Cars }) {
         <>
           <h2 className="section-title">Was ansteht</h2>
           <ul className="car-tasks">
-            {tasks.map((task) => {
+            {known.map((task) => {
               const { main, sub } = statusLines(task);
               const level = task.status?.level ?? 'unknown';
               return (
@@ -181,12 +194,38 @@ function CarDetail({ car, cars }: { car: Car; cars: Cars }) {
                   </div>
                   <div className="car-task-actions">
                     <button className="icon-button subtle" aria-label={`${task.title} bearbeiten`} onClick={() => setEditTask(task)}><Icon name="edit" size={18} /></button>
-                    <button className="button small" onClick={() => setDone(task)}>{level === 'unknown' ? 'Zuletzt …' : <><Icon name="check" size={16} /> Erledigt</>}</button>
+                    <button className="button small" onClick={() => setDone(task)}><Icon name="check" size={16} /> Erledigt</button>
                   </div>
                 </li>
               );
             })}
           </ul>
+          {unknown.length > 0 && (
+            <>
+              <h2 className="section-title">Noch offen: wann zuletzt gemacht?</h2>
+              <p className="muted car-open-hint">Einmal antippen und eintragen – oder „noch nie“ bzw. „weiß nicht“ wählen. Danach rechnet die App mit.</p>
+              <ul className="car-open">
+                {unknown.map((task) => (
+                  <li key={task.id}>
+                    <button className="car-open-item" onClick={() => setDone(task)}>
+                      <span aria-hidden>{task.emoji}</span>
+                      <span className="car-main">
+                        <span>{task.title}</span>
+                        <small className="muted">{intervalText(task)}</small>
+                      </span>
+                      <Icon name="right" size={16} />
+                    </button>
+                    <button className="icon-button subtle" aria-label={`${task.title} bearbeiten`} onClick={() => setEditTask(task)}><Icon name="edit" size={16} /></button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {car.missing_defaults.length > 0 && (
+            <button className="link-button" onClick={() => confirm(`Empfohlene Punkte ergänzen?\n\n${car.missing_defaults.join('\n')}`) && void cars.addDefaults(car.id)}>
+              ＋ Empfohlene Punkte ergänzen ({car.missing_defaults.length})
+            </button>
+          )}
           <button className="link-button" onClick={() => setEditTask('new')}>＋ Eigenen Punkt hinzufügen</button>
         </>
       )}
@@ -409,6 +448,19 @@ function DoneForm({ car, task, cars, onClose }: { car: Car; task: CarTask | null
     <Modal title={task ? `${task.emoji} ${task.title}` : 'Ins Serviceheft eintragen'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         {task && <p className="muted">{first ? 'Wann wurde das zuletzt gemacht? Steht meist im Serviceheft oder auf der Rechnung.' : 'Wann und bei wie viel Kilometern wurde es gemacht?'}</p>}
+        {task && first && (task.every_km || task.every_months) && (
+          <div className="car-base">
+            <button type="button" className="button small" disabled={busy} onClick={() => void run(async () => { await cars.setBase(car.id, task.id, 'never'); onClose(); })}>
+              Noch nie gemacht
+            </button>
+            <button type="button" className="button small" disabled={busy} onClick={() => void run(async () => { await cars.setBase(car.id, task.id, 'now'); onClose(); })}>
+              Weiß ich nicht – ab heute rechnen
+            </button>
+            <small className="hint">
+              „Noch nie“ rechnet ab Erstzulassung{car.first_registration ? ` (${formatMonth(car.first_registration)})` : ' (bitte beim Auto eintragen)'} und 0 km. Sonst unten das Datum vom letzten Mal eintragen.
+            </small>
+          </div>
+        )}
         {!task && (
           <label>
             Was wurde gemacht?

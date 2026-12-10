@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.7.2',
+    date: '2026-12-10',
+    title: 'Autos: mehr Wartungspunkte',
+    changes: [
+      'Neue Punkte mit Richtwerten: Klimaservice, Wintercheck, Bremsbeläge, Bremsscheiben, neue Reifen, 12-Volt-Batterie, Luftfilter, Kühlmittel, Stoßdämpfer, Verbandkasten, Versicherung vergleichen (30.11.) – Diesel zusätzlich Kraftstofffilter, Mercedes Getriebeöl',
+      'Punkte ohne Datum stehen gesammelt unter „Noch offen: wann zuletzt gemacht?“',
+      'Schnellwahl „Noch nie gemacht“ (gerechnet ab Erstzulassung und 0 km) oder „Weiß ich nicht – ab heute rechnen“',
+      'Bei schon angelegten Autos: „＋ Empfohlene Punkte ergänzen“',
+    ],
+  },
+  {
     version: '2.7.1',
     date: '2026-12-10',
     title: 'Autos: Suche nach HSN/TSN',

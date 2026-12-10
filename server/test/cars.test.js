@@ -62,7 +62,11 @@ describe('Autos', () => {
     const { data: focus } = await api(f, { token: cem, method: 'POST', body: { name: 'Focus', make: 'ford', plate: 'd-ab 123' } });
     assert.equal(focus.plate, 'D-AB 123');
     assert.equal(focus.km, null);
-    assert.deepEqual(focus.tasks.map((t) => t.title), ['Inspektion', 'Zündkerzen', 'Zahnriemen', 'TÜV (HU/AU)', 'Bremsflüssigkeit wechseln', 'Reifenwechsel']);
+    const titles = focus.tasks.map((t) => t.title);
+    assert.deepEqual(titles.slice(0, 6), ['Inspektion', 'Zündkerzen', 'Zahnriemen', 'TÜV (HU/AU)', 'Bremsflüssigkeit wechseln', 'Reifenwechsel']);
+    for (const t of ['Klimaservice', 'Stoßdämpfer prüfen', '12-Volt-Batterie', 'Wintercheck', 'Luftfilter']) assert.ok(titles.includes(t), t);
+    assert.ok(!titles.includes('Kraftstofffilter'), 'nur Diesel');
+    assert.deepEqual(focus.missing_defaults, []);
     assert.equal(focus.tasks[0].status, null, 'ohne km kein Stand');
     const { data: amg } = await api(f, { token: cem, method: 'POST', body: { name: 'A-Klasse', make: 'mercedes' } });
     assert.equal(amg.tasks[0].title, 'Service (A/B im Wechsel)');
@@ -89,6 +93,24 @@ describe('Autos', () => {
     const tuv = car.tasks.find((t) => t.title.startsWith('TÜV'));
     ({ data: car } = await api(`${f}/${focus.id}/tasks/${tuv.id}`, { token: cem, method: 'PATCH', body: { next_date: '2027-03-01' } }));
     assert.equal(car.tasks.find((t) => t.id === tuv.id).status.due_date, '2027-03-01');
+    // „noch nie gemacht“: Zahnriemen ab 0 km → bei 150.000 km; „ab heute“: Bremsbeläge ab 81.000 km
+    const belt = car.tasks.find((t) => t.title === 'Zahnriemen');
+    assert.equal(belt.status.level, 'unknown');
+    ({ data: car } = await api(`${f}/${focus.id}/tasks/${belt.id}/base`, { token: cem, method: 'POST', body: { mode: 'never' } }));
+    let st = car.tasks.find((t) => t.id === belt.id).status;
+    assert.equal(st.due_km, 150_000);
+    assert.equal(st.last.base, 'never');
+    const pads = car.tasks.find((t) => t.title.startsWith('Bremsbeläge'));
+    ({ data: car } = await api(`${f}/${focus.id}/tasks/${pads.id}/base`, { token: cem, method: 'POST', body: { mode: 'now' } }));
+    st = car.tasks.find((t) => t.id === pads.id).status;
+    assert.equal(st.due_km, 121_000);
+    assert.equal(st.last.base, 'from');
+    // gelöschten Punkt wieder ergänzen
+    ({ data: car } = await api(`${f}/${focus.id}/tasks/${pads.id}`, { token: cem, method: 'DELETE' }));
+    assert.deepEqual(car.missing_defaults, ['Bremsbeläge prüfen/wechseln']);
+    ({ data: car } = await api(`${f}/${focus.id}/tasks/defaults`, { token: cem, method: 'POST' }));
+    assert.deepEqual(car.missing_defaults, []);
+
     // freier Eintrag ohne Wartungspunkt
     ({ data: car } = await api(`${f}/${focus.id}/log`, { token: cem, method: 'POST', body: { title: 'Auspuff geschweißt', date: today, km: 81_000 } }));
     assert.equal(car.log.length, 2);
@@ -112,6 +134,7 @@ describe('Autos', () => {
     const { data: diesel } = await api(f, { token: cem, method: 'POST', body: { name: 'A', make: 'mercedes', hsn: '1313', tsn: 'cnm', fuel: 'Diesel', kw: 80 } });
     assert.equal(diesel.tsn, 'CNM');
     assert.ok(!diesel.tasks.some((t) => t.title === 'Zündkerzen'));
+    assert.ok(diesel.tasks.some((t) => t.title === 'Kraftstofffilter'));
     assert.equal((await api(`${f}/${diesel.id}`, { token: cem, method: 'DELETE' })).status, 204);
 
     // Auto löschen

@@ -223,6 +223,9 @@ const ADDED_COLUMNS = [
   ['cars', 'tsn', "TEXT NOT NULL DEFAULT ''"],
   ['cars', 'fuel', "TEXT NOT NULL DEFAULT ''"],
   ['cars', 'kw', 'INTEGER'],
+  // Ausgangspunkt, wenn es im Serviceheft noch keinen Eintrag gibt („noch nie gemacht“ / „ab heute rechnen“)
+  ['car_tasks', 'base_date', 'TEXT'],
+  ['car_tasks', 'base_km', 'INTEGER'],
 ];
 
 const ADDED_TABLES = `

@@ -8,7 +8,8 @@ export type CarMake = 'ford' | 'mercedes' | 'other';
 export const MAKE_LABEL: Record<CarMake, string> = { ford: 'Ford', mercedes: 'Mercedes-Benz', other: 'Andere Marke' };
 
 export interface CarTaskStatus {
-  last: { date: string; km: number | null } | null;
+  /** base: kein Serviceheft-Eintrag, sondern „noch nie gemacht“ bzw. „ab dann gerechnet“ */
+  last: { date: string; km: number | null; base?: 'never' | 'from' } | null;
   due_date: string | null;
   due_km: number | null;
   km_left: number | null;
@@ -63,6 +64,8 @@ export interface Car {
   /** true = noch geschätzt (zu wenige Einträge) */
   km_estimated: boolean;
   tasks: CarTask[];
+  /** empfohlene Punkte, die fehlen */
+  missing_defaults: string[];
   log: CarLogEntry[];
 }
 
@@ -128,6 +131,8 @@ export function useCars() {
     saveTask: (id: number, data: Partial<CarTask>, taskId?: number) =>
       call(taskId ? `/${id}/tasks/${taskId}` : `/${id}/tasks`, taskId ? 'PATCH' : 'POST', data),
     removeTask: (id: number, taskId: number) => call(`/${id}/tasks/${taskId}`, 'DELETE'),
+    setBase: (id: number, taskId: number, mode: 'never' | 'now' | null) => call(`/${id}/tasks/${taskId}/base`, 'POST', { mode }),
+    addDefaults: (id: number) => call(`/${id}/tasks/defaults`, 'POST'),
     addLog: (id: number, data: { task_id?: number | null; title?: string; date: string; km?: number | null; cost?: number | null; note?: string }) =>
       call(`/${id}/log`, 'POST', data),
     removeLog: (id: number, logId: number) => call(`/${id}/log/${logId}`, 'DELETE'),

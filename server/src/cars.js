@@ -11,33 +11,49 @@ const DEFAULT_KM_PER_YEAR = 13_000;   // deutscher Durchschnitt, bis genug Kilom
 const SOON_DAYS = 30;
 const SOON_KM = 1_000;
 
-// Richtwerte (Stand Recherche 12/2026) – jeder Punkt lässt sich in der App anpassen oder löschen
+// Richtwerte (Stand Recherche 12/2026) – jeder Punkt lässt sich in der App anpassen oder löschen.
+// `skip`: bei welchen Antrieben der Punkt wegfällt (electric = Elektro/Wasserstoff).
+const COMBUSTION = ['electric'];
 const COMMON = [
   { emoji: '🔍', title: 'TÜV (HU/AU)', every_months: 24, hint: 'Alle 2 Jahre (beim Neuwagen erst nach 3 Jahren). Den Monat von der Plakette als „nächster Termin“ eintragen.' },
-  { emoji: '🧪', title: 'Bremsflüssigkeit wechseln', every_months: 24, hint: 'Alle 2 Jahre – bei Mercedes meist im Service B enthalten.' },
+  { emoji: '🧪', title: 'Bremsflüssigkeit wechseln', every_months: 24, hint: 'Alle 2 Jahre – zieht Wasser und bremst dann schlechter. Bei Mercedes meist im Service B enthalten.' },
   { emoji: '🛞', title: 'Reifenwechsel', months: '4,10', hint: 'Faustregel „von O bis O“: im Oktober Winterreifen, an Ostern Sommerreifen. Bei Ganzjahresreifen löschen.' },
+  { emoji: '❄️', title: 'Wintercheck', months: '10', hint: 'Jeden Herbst: Frostschutz im Kühler und Wischwasser, Scheibenwischer, Licht, Batterie. Viele Werkstätten machen das kostenlos.' },
+  { emoji: '🌬️', title: 'Klimaservice', every_months: 24, hint: 'Etwa alle 2 Jahre: Kältemittel prüfen/auffüllen, Anlage desinfizieren. Der Innenraumfilter wird meist bei der Inspektion getauscht.' },
+  { emoji: '🛑', title: 'Bremsbeläge prüfen/wechseln', every_km: 40_000, hint: 'Richtwert: Beläge halten etwa 20.000–50.000 km, je nach Fahrweise. Werden bei der Inspektion geprüft – Quietschen oder Warnlampe: sofort hin.' },
+  { emoji: '💿', title: 'Bremsscheiben', every_km: 80_000, hint: 'Richtwert: meist jeder zweite Belagwechsel. Bremsanlage insgesamt etwa 40.000–120.000 km.' },
+  { emoji: '🔘', title: 'Neue Reifen', every_km: 50_000, every_months: 72, hint: 'Gesetzlich mind. 1,6 mm Profil, empfohlen 4 mm (Winter) bzw. 3 mm (Sommer). Reifen älter als 6–8 Jahre ersetzen – Alter steht als DOT-Nummer auf der Flanke (z. B. 2321 = Woche 23/2021).' },
+  { emoji: '🔋', title: '12-Volt-Batterie', every_months: 72, hint: 'Hält meist 5–6 Jahre. Ab 4 Jahren im Herbst testen lassen.' },
+  { emoji: '🌀', title: 'Luftfilter', every_km: 40_000, every_months: 48, skip: COMBUSTION, hint: 'Richtwert 30.000–60.000 km – oft Teil der Inspektion. Genauen Wert im Serviceheft prüfen.' },
+  { emoji: '💧', title: 'Kühlmittel wechseln', every_km: 150_000, every_months: 120, hint: 'Langzeit-Kühlmittel: je nach Hersteller 5–15 Jahre. Frostschutz jeden Herbst prüfen (Wintercheck).' },
+  { emoji: '🛻', title: 'Stoßdämpfer prüfen', every_km: 100_000, hint: 'Ab etwa 80.000–100.000 km prüfen lassen (längerer Bremsweg, Schaukeln). Tausch immer paarweise je Achse.' },
+  { emoji: '⛽', title: 'Kraftstofffilter', every_km: 60_000, every_months: 48, skip: ['electric', 'petrol'], hint: 'Diesel: Richtwert 60.000 km oder 4 Jahre – genauen Wert im Serviceheft prüfen.' },
+  { emoji: '🩹', title: 'Verbandkasten prüfen', every_months: 60, hint: 'Pflicht im Auto (DIN 13164). Sterile Teile haben ein Ablaufdatum – bei der HU wird es manchmal kontrolliert. Warnweste(n) und Warndreieck gleich mit prüfen.' },
+  { emoji: '📄', title: 'Kfz-Versicherung vergleichen', months: '11', hint: 'Stichtag zum Wechseln ist meist der 30. November (Kündigung bis dahin, Wechsel zum 1. Januar).' },
 ];
 const DEFAULT_TASKS = {
   ford: [
     { emoji: '🔧', title: 'Inspektion', every_km: 20_000, every_months: 12, hint: 'Ford: jedes Jahr oder alle 20.000 km – was zuerst kommt. Ölwechsel und Filter sind dabei.' },
-    { emoji: '⚡', title: 'Zündkerzen', every_km: 60_000, every_months: 48, hint: 'Richtwert für Benziner – genauen Wert im Serviceheft prüfen.' },
-    { emoji: '⚙️', title: 'Zahnriemen', every_km: 150_000, every_months: 120, hint: 'Je nach Motor 150.000–240.000 km. Beim 1.0 EcoBoost läuft der Riemen im Öl: nur das vorgeschriebene Öl! Manche Focus ab 2018 haben eine Steuerkette – dann diesen Punkt löschen.' },
+    { emoji: '⚡', title: 'Zündkerzen', every_km: 60_000, every_months: 48, skip: ['electric', 'diesel'], hint: 'Richtwert für Benziner – genauen Wert im Serviceheft prüfen.' },
+    { emoji: '⚙️', title: 'Zahnriemen', every_km: 150_000, every_months: 120, skip: COMBUSTION, hint: 'Je nach Motor 150.000–240.000 km oder 10 Jahre, Wasserpumpe gleich mit tauschen. Beim 1.0 EcoBoost läuft der Riemen im Öl: nur das vorgeschriebene Öl! Manche Focus ab 2018 haben eine Steuerkette – dann diesen Punkt löschen.' },
   ],
   mercedes: [
     { emoji: '🔧', title: 'Service (A/B im Wechsel)', every_km: 25_000, every_months: 12, hint: 'ASSYST: jedes Jahr oder alle 25.000 km, Service A und B wechseln sich ab. Zeigt das Auto etwas anderes an, gilt die Anzeige.' },
-    { emoji: '⚡', title: 'Zündkerzen', every_km: 60_000, every_months: 60, hint: 'Richtwert für Benziner – genauen Wert im Serviceheft prüfen.' },
+    { emoji: '⚡', title: 'Zündkerzen', every_km: 60_000, every_months: 60, skip: ['electric', 'diesel'], hint: 'Richtwert für Benziner – genauen Wert im Serviceheft prüfen.' },
+    { emoji: '🕹️', title: 'Getriebeöl (Automatik)', every_km: 60_000, skip: COMBUSTION, hint: 'Doppelkupplungsgetriebe (7G-/8G-DCT): Ölwechsel wird oft um 60.000 km empfohlen – im Serviceheft prüfen. Bei Schaltgetriebe löschen.' },
   ],
   other: [
     { emoji: '🔧', title: 'Inspektion', every_km: 15_000, every_months: 12, hint: 'Richtwert – genauen Wert im Serviceheft prüfen.' },
   ],
 };
 
-/** Wartungsplan zur Marke – Diesel brauchen keine Zündkerzen, E-Autos auch keinen Zahnriemen */
+/** Antrieb aus dem Kraftstoff laut KBA */
+const driveOf = (fuel = '') => (fuel === 'Elektro' || fuel === 'Wasserstoff' ? 'electric' : /Diesel/.test(fuel) ? 'diesel' : 'petrol');
+
+/** Wartungsplan zur Marke – Diesel brauchen keine Zündkerzen, E-Autos auch keinen Zahnriemen usw. */
 function tasksFor(make, fuel = '') {
-  const electric = fuel === 'Elektro' || fuel === 'Wasserstoff';
-  const diesel = /Diesel/.test(fuel);
-  return [...DEFAULT_TASKS[make], ...COMMON].filter((t) =>
-    !((electric || diesel) && t.title === 'Zündkerzen') && !(electric && t.title === 'Zahnriemen'));
+  const drive = driveOf(fuel);
+  return [...DEFAULT_TASKS[make], ...COMMON].filter((t) => !t.skip?.includes(drive));
 }
 
 const addMonths = (key, n) => {
@@ -105,9 +121,12 @@ function carDetails(db, car, today = todayKey()) {
   const mileage = mileageOf(db, car.id);
   const lastOf = db.prepare('SELECT date, km FROM car_log WHERE task_id = ? ORDER BY date DESC, id DESC LIMIT 1');
   const tasks = db.prepare('SELECT * FROM car_tasks WHERE car_id = ? ORDER BY position, id').all(car.id).map((t) => {
-    const { notified, ...rest } = t;
-    return { ...rest, status: mileage.km == null ? null : taskStatus(t, lastOf.get(t.id), mileage, today) };
+    const { notified, base_date, base_km, ...rest } = t;
+    // ohne Eintrag im Serviceheft: Ausgangspunkt „noch nie gemacht“ bzw. „ab dann gerechnet“
+    const last = lastOf.get(t.id) ?? (base_date ? { date: base_date, km: base_km, base: base_km === 0 ? 'never' : 'from' } : undefined);
+    return { ...rest, status: mileage.km == null ? null : taskStatus(t, last, mileage, today) };
   });
+  const titles = new Set(tasks.map((t) => t.title));
   return {
     ...car,
     km: mileage.km,
@@ -115,6 +134,8 @@ function carDetails(db, car, today = todayKey()) {
     km_per_year: Math.round(mileage.perDay * 365),
     km_estimated: mileage.estimated,
     tasks,
+    /** empfohlene Punkte, die (noch) fehlen – z. B. bei älteren Autos oder gelöschten Punkten */
+    missing_defaults: tasksFor(car.make, car.fuel).filter((t) => !titles.has(t.title)).map((t) => t.title),
     log: db.prepare('SELECT * FROM car_log WHERE car_id = ? ORDER BY date DESC, id DESC').all(car.id),
   };
 }
@@ -132,6 +153,11 @@ export function carsRouter(db, { auth, member, publish, kba }) {
     const car = db.prepare('SELECT * FROM cars WHERE family_id = ? AND id = ?').get(req.familyId, Number(req.params.carId));
     if (!car) res.status(404).json({ error: 'Auto nicht gefunden' });
     return car;
+  };
+  const addTasks = (familyId, carId, list) => {
+    let position = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM car_tasks WHERE car_id = ?').get(carId).p;
+    const insert = db.prepare('INSERT INTO car_tasks (family_id, car_id, title, emoji, every_km, every_months, months, hint, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const t of list) insert.run(familyId, carId, t.title, t.emoji, t.every_km ?? null, t.every_months ?? null, t.months ?? '', t.hint ?? '', position++);
   };
   const carFields = (b, current = {}) => {
     const out = {
@@ -177,9 +203,7 @@ export function carsRouter(db, { auth, member, publish, kba }) {
     const { lastInsertRowid: id } = db.prepare('INSERT INTO cars (family_id, name, make, model, plate, first_registration, notes, hsn, tsn, fuel, kw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(req.familyId, f.name, f.make, f.model, f.plate, f.first_registration, f.notes, f.hsn, f.tsn, f.fuel, f.kw);
     // Wartungsplan mit Richtwerten für die Marke anlegen
-    const insert = db.prepare('INSERT INTO car_tasks (family_id, car_id, title, emoji, every_km, every_months, months, hint, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    tasksFor(f.make, f.fuel).forEach((t, i) =>
-      insert.run(req.familyId, id, t.title, t.emoji, t.every_km ?? null, t.every_months ?? null, t.months ?? '', t.hint ?? '', i));
+    addTasks(req.familyId, id, tasksFor(f.make, f.fuel));
     changed(req);
     res.status(201).json(carDetails(db, db.prepare('SELECT * FROM cars WHERE id = ?').get(id)));
   });
@@ -249,6 +273,38 @@ export function carsRouter(db, { auth, member, publish, kba }) {
     changed(req);
     res.status(201).json(carDetails(db, car));
   });
+  // fehlende empfohlene Punkte ergänzen
+  router.post(`${base}/:carId/tasks/defaults`, auth, member, managers, (req, res) => {
+    const car = findCar(req, res);
+    if (!car) return;
+    const have = new Set(db.prepare('SELECT title FROM car_tasks WHERE car_id = ?').all(car.id).map((t) => t.title));
+    addTasks(req.familyId, car.id, tasksFor(car.make, car.fuel).filter((t) => !have.has(t.title)));
+    changed(req);
+    res.json(carDetails(db, car));
+  });
+
+  // Ausgangspunkt ohne Serviceheft-Eintrag: { mode: 'never' } = noch nie gemacht (seit Erstzulassung, 0 km),
+  // { mode: 'now' } = weiß nicht – ab heute mit aktuellem Kilometerstand rechnen, { mode: null } = zurücksetzen
+  router.post(`${base}/:carId/tasks/:taskId/base`, auth, member, managers, (req, res) => {
+    const car = findCar(req, res);
+    if (!car) return;
+    const task = db.prepare('SELECT * FROM car_tasks WHERE car_id = ? AND id = ?').get(car.id, Number(req.params.taskId));
+    if (!task) return res.status(404).json({ error: 'Nicht gefunden' });
+    const mode = req.body?.mode ?? null;
+    let date = null;
+    let km = null;
+    if (mode === 'never') {
+      date = car.first_registration ?? car.created_at.slice(0, 10);
+      km = 0;
+    } else if (mode === 'now') {
+      date = todayKey();
+      km = mileageOf(db, car.id).km;
+    } else if (mode !== null) return res.status(400).json({ error: 'Unbekannte Auswahl' });
+    db.prepare("UPDATE car_tasks SET base_date = ?, base_km = ?, notified = '' WHERE id = ?").run(date, km, task.id);
+    changed(req);
+    res.json(carDetails(db, car));
+  });
+
   router.patch(`${base}/:carId/tasks/:taskId`, auth, member, managers, (req, res) => {
     const car = findCar(req, res);
     if (!car) return;
