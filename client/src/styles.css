@@ -1702,3 +1702,59 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .car-open-item > span:first-child { font-size: 1.2rem; width: 1.6rem; text-align: center; }
 .car-base { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-radius: 12px; background: var(--surface-2); }
 .car-base .hint { flex-basis: 100%; }
+
+/* Übungen */
+.exercise-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.card.exercise-card { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; border-left: 4px solid var(--accent); }
+.card.exercise-card.finished { border-left-color: var(--border); }
+.exercise-emoji { font-size: 1.8rem; line-height: 1; }
+.exercise-emoji.big { font-size: 2.6rem; }
+.exercise-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.exercise-score { font-size: 1.3rem; }
+.exercise-progress { display: block; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: 4px; }
+.exercise-progress > span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.3s; }
+.exercise-progress.big { height: 10px; border-radius: 5px; }
+.exercise-head { display: flex; align-items: center; gap: 14px; margin: 4px 0 16px; }
+.exercise-head h1 { margin: 0; font-size: 1.4rem; }
+.exercise-player { display: flex; flex-direction: column; gap: 8px; }
+.card.exercise-question { display: flex; flex-direction: column; gap: 14px; padding: 20px 16px; border: 2px solid transparent; }
+.card.exercise-question.right { border-color: #40c057; }
+.card.exercise-question.wrong { border-color: var(--danger); }
+.exercise-q { font-size: 1.35rem; font-weight: 700; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.exercise-choices { display: flex; flex-direction: column; gap: 8px; }
+.exercise-choices.two { flex-direction: row; }
+.exercise-choices.two > * { flex: 1; }
+.button.big { font-size: 1.1rem; padding: 12px 16px; min-height: 48px; }
+.exercise-input { display: flex; gap: 8px; }
+.exercise-input input { flex: 1; min-width: 0; font-size: 1.3rem; padding: 10px 12px; }
+.exercise-feedback { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; }
+.exercise-feedback.right { background: #d3f9d8; color: #1b5e20; }
+.exercise-feedback.wrong { background: #fff3bf; color: #5c4400; }
+.exercise-summary { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 20px; }
+.exercise-summary strong { font-size: 1.3rem; }
+.exercise-review { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; }
+.exercise-review li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.exercise-mark { width: 1.5rem; text-align: center; font-weight: 700; }
+.exercise-review li.right .exercise-mark { color: #2b8a3e; }
+.exercise-review li.wrong .exercise-mark { color: var(--danger); }
+.exercise-points-field { flex: 0 0 120px !important; }
+.exercise-emoji-field { flex: 0 0 72px !important; }
+.draft-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.draft-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.draft-row.open { flex-direction: column; align-items: stretch; cursor: default; background: var(--surface-2); }
+.draft-no { flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 700; font-size: 0.8rem; display: grid; place-items: center; }
+.draft-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.draft-q { overflow-wrap: anywhere; }
+.draft-head { display: flex; align-items: center; gap: 8px; }
+.draft-row textarea, .draft-row input:not([type="radio"]) { width: 100%; }
+.draft-choices { display: flex; flex-direction: column; gap: 6px; }
+.draft-choice { display: flex; align-items: center; gap: 6px; }
+.draft-choice input:not([type="radio"]) { flex: 1; min-width: 0; }
+.draft-choice input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 0; }
+.exercise-input { flex-wrap: wrap; }
+.exercise-keys { display: flex; gap: 8px; order: 3; flex-basis: 100%; }
+.exercise-keys .button { flex: 1; font-size: 1.2rem; font-weight: 700; padding: 8px 0; }
+@media (prefers-color-scheme: dark) {
+  .exercise-feedback.right { background: #1e3a24; color: #b2f2bb; }
+  .exercise-feedback.wrong { background: #3d3200; color: #ffe066; }
+}

@@ -47,6 +47,7 @@ import { RESOURCES } from './resources.js';
 import { schoolRouter } from './school.js';
 import { carsRouter } from './cars.js';
 import { KbaTypes } from './kba.js';
+import { ExerciseGenerator, exercisesRouter } from './exercises.js';
 
 const MAX_FAILED_LOGINS = 5;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,7 +68,7 @@ function cleanText(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
-export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeImporter, holidays = new HolidayService(), tuya = new TuyaClient(), updater = new ServerUpdate(), backup = new ServerBackup(), weather = new WeatherService(), geocoder = new Geocoder(), spotify = new SpotifyClient(), logoFinder = new LogoFinder(), formula1 = new Formula1Service(), calendarFetch = fetch, inviteOnly = false, publicUrl = process.env.PUBLIC_URL, locateAutoTimeoutMs, kba = new KbaTypes() } = {}) {
+export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeImporter, holidays = new HolidayService(), tuya = new TuyaClient(), updater = new ServerUpdate(), backup = new ServerBackup(), weather = new WeatherService(), geocoder = new Geocoder(), spotify = new SpotifyClient(), logoFinder = new LogoFinder(), formula1 = new Formula1Service(), calendarFetch = fetch, inviteOnly = false, publicUrl = process.env.PUBLIC_URL, locateAutoTimeoutMs, kba = new KbaTypes(), exerciseGenerator = new ExerciseGenerator() } = {}) {
   const app = express();
   const hub = new LiveHub();
   // für Hintergrundaufgaben in index.js (z. B. Kalender-Abgleich)
@@ -595,6 +596,7 @@ export function createApp(db, { staticDir, push, appRelease, uploadDir, recipeIm
   app.use(wakeLightRouter(db, { auth, member, holidays, publish: (familyId, name) => hub.publish(familyId, name) }));
   app.use(pointsRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), push }));
   app.use(schoolRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name) }));
+  app.use(exercisesRouter(db, { auth, member, push, generator: exerciseGenerator, publish: (familyId, name) => hub.publish(familyId, name) }));
   app.use(carsRouter(db, { auth, member, kba, publish: (familyId, name) => hub.publish(familyId, name) }));
   app.use(financeRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name) }));
   app.use(kniffelRouter(db, { auth, member, publish: (familyId, name) => hub.publish(familyId, name), push }));

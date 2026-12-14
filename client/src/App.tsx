@@ -19,6 +19,7 @@ import { ChoresPage } from './pages/ChoresPage';
 import { PointsPage } from './pages/PointsPage';
 import { FinancePage } from './pages/FinancePage';
 import { CarsPage } from './pages/CarsPage';
+import { ExercisesPage } from './pages/ExercisesPage';
 import { SmartHomePage } from './pages/SmartHomePage';
 import { LocatePage } from './pages/LocatePage';
 import { GamesPage } from './pages/GamesPage';
@@ -96,6 +97,8 @@ export function App() {
           <Route path="dienste" element={<ChoresPage />} />
           <Route path="punkte" element={<PointsPage />} />
           <Route path="finanzen" element={<FinancePage />} />
+          <Route path="uebungen" element={<ExercisesPage />} />
+          <Route path="uebungen/:id" element={<ExercisesPage />} />
           <Route path="autos" element={<CarsPage />} />
           <Route path="autos/:id" element={<CarsPage />} />
           <Route path="smarthome" element={<SmartHomePage />} />

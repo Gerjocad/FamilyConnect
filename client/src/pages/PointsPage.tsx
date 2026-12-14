@@ -11,7 +11,7 @@ import { BONUS_REASONS, MINUS_REASONS, REWARD_IDEAS, usePoints, type PointsData,
 import { useFamily } from '../session';
 
 const when = (sql: string) => formatShortDay(new Date(`${sql.replace(' ', 'T')}Z`));
-const SOURCE_ICON: Record<string, string> = { task: '✅', habit: '🔁', chore: '🧹', bonus: '⭐', reward: '🎁' };
+const SOURCE_ICON: Record<string, string> = { task: '✅', habit: '🔁', chore: '🧹', bonus: '⭐', reward: '🎁', exercise: '📝' };
 
 /** Punkte & Belohnungen: Eltern verwalten, Kinder sehen ihren Stand und lösen ein */
 export function PointsPage() {

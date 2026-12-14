@@ -12,6 +12,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.8',
+    date: '2026-12-14',
+    title: 'Neu: Übungen für die Kinder',
+    changes: [
+      'Neuer Bereich „Übungen“: Eltern wünschen sich Fach, Klasse und Thema – Claude stellt die Aufgaben zusammen (oder selbst schreiben)',
+      'Vor dem Zuweisen lässt sich jede Aufgabe prüfen und ändern',
+      'Mathe-Vorschläge für die 7. Klasse: rationale Zahlen (Plus & Minus, Mal & Geteilt, Zahlengerade, Brüche ↔ Dezimal, Klammern, Textaufgaben)',
+      'Kinder lösen am Handy Aufgabe für Aufgabe: zwei Versuche, beim zweiten ein Tipp, danach Lösung mit Erklärung – Antworten wie −3/4, −0,75 oder −6/8 werden alle erkannt',
+      'Pro richtiger Antwort gibt es automatisch Punkte; Eltern bekommen eine Nachricht, wenn die Übung fertig ist',
+    ],
+  },
+  {
     version: '2.7.2',
     date: '2026-12-10',
     title: 'Autos: mehr Wartungspunkte',

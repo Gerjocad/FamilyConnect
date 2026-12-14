@@ -34,6 +34,7 @@ const NAV_GROUPS: { title?: string; closed?: boolean; items: NavItem[] }[] = [
   ] },
   { title: 'Familie', items: [
     { to: '/schule', label: 'Schule', icon: 'school' },
+    { to: '/uebungen', label: 'Übungen', icon: 'exercise' },
     { to: '/dienste', label: 'Dienste', icon: 'chore' },
     { to: '/gewohnheiten', label: 'Gewohnheiten', icon: 'habit' },
     { to: '/punkte', label: 'Punkte', icon: 'star', feature: 'points' },

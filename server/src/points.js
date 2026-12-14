@@ -8,7 +8,7 @@
 import { Router } from 'express';
 import { isManager } from './permissions.js';
 
-export const SOURCES = ['task', 'habit', 'chore', 'bonus', 'reward'];
+export const SOURCES = ['task', 'habit', 'chore', 'bonus', 'reward', 'exercise'];
 export const DEFAULT_POINTS = { task: 5, habit: 2, chore: 5 };
 const MAX_POINTS = 1000;
 
@@ -34,15 +34,16 @@ const collects = (db, familyId, userId) => {
  * Punkte automatisch gutschreiben (Aufgabe, Gewohnheit, Dienst). Jede Erledigung hat einen eindeutigen `ref`,
  * damit doppeltes Abhaken nichts doppelt zählt und Rückgängig genau diese Punkte wieder abzieht.
  */
-export function awardPoints(db, { familyId, userId, source, ref, reason, publish, by }) {
+export function awardPoints(db, { familyId, userId, source, ref, reason, publish, by, amount: fixed, approved = false }) {
   if (!userId) return false;
   const settings = settingsOf(db, familyId);
   if (!settings.enabled || !collects(db, familyId, userId)) return false;
-  const amount = settings[source];
+  // `amount`: fester Wert (z. B. Übungen); `approved`: vom Server geprüft, braucht keine Bestätigung
+  const amount = fixed ?? settings[source];
   if (!amount) return false;
   // `by` = wer abgehakt hat; Eltern/Admins brauchen keine Bestätigung
   const actor = db.prepare('SELECT role FROM memberships WHERE family_id = ? AND user_id = ?').get(familyId, by ?? userId);
-  const pending = settings.approval && !isManager(actor?.role);
+  const pending = !approved && settings.approval && !isManager(actor?.role);
   const text = String(reason).slice(0, 200);
   const { changes } = db.prepare(
     'INSERT OR IGNORE INTO points_ledger (family_id, user_id, amount, reason, source, ref, status) VALUES (?, ?, ?, ?, ?, ?, ?)'

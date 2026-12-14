@@ -229,6 +229,40 @@ const ADDED_COLUMNS = [
 ];
 
 const ADDED_TABLES = `
+-- Übungen: Aufgabenblätter für ein Kind (von den Eltern geschrieben oder von der KI erstellt), Lösungen und Antworten
+CREATE TABLE IF NOT EXISTS exercise_sets (
+  id INTEGER PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  member_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  subject TEXT NOT NULL DEFAULT '',
+  emoji TEXT NOT NULL DEFAULT '📝',
+  points INTEGER NOT NULL DEFAULT 1,
+  request TEXT NOT NULL DEFAULT '',
+  finished_at TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS exercise_sets_family ON exercise_sets(family_id, member_id);
+CREATE TABLE IF NOT EXISTS exercise_tasks (
+  id INTEGER PRIMARY KEY,
+  set_id INTEGER NOT NULL REFERENCES exercise_sets(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0,
+  -- choice | number | text | truefalse
+  kind TEXT NOT NULL,
+  question TEXT NOT NULL,
+  choices TEXT NOT NULL DEFAULT '[]',
+  -- richtige Lösung(en), mehrere mit | getrennt; bei choice der Index, bei truefalse true/false
+  answer TEXT NOT NULL,
+  hint TEXT NOT NULL DEFAULT '',
+  explanation TEXT NOT NULL DEFAULT '',
+  -- Antwort des Kindes: Versuche, zuletzt gegeben, richtig (1/0), fertig
+  given TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  correct INTEGER,
+  answered_at TEXT
+);
+CREATE INDEX IF NOT EXISTS exercise_tasks_set ON exercise_tasks(set_id, position);
 -- Autos: Kilometerstand, Wartungsplan (Service, TÜV …) und Serviceheft (was wann bei wie viel km gemacht wurde)
 CREATE TABLE IF NOT EXISTS cars (
   id INTEGER PRIMARY KEY,
