@@ -66,6 +66,8 @@ describe('Übungen', () => {
     assert.ok(isCorrect(txt, 'berlin.'));
     const ch = cleanTask({ kind: 'choice', question: '?', choices: ['A', 'B', 'C'], answer: 'B' });
     assert.equal(ch.answer, '1');
+    assert.equal(cleanTask({ kind: 'choice', question: '?', choices: ['1/2', '-1/2'], answer: '-1/2' }).answer, '1', 'Minus zählt');
+    assert.equal(cleanTask({ kind: 'choice', question: '?', choices: ['−3', '3'], answer: '-3' }).answer, '0');
     assert.ok(isCorrect(ch, '1'));
     const tf = cleanTask({ kind: 'truefalse', question: '?', answer: 'falsch' });
     assert.ok(isCorrect(tf, 'false'));
@@ -134,6 +136,34 @@ describe('Übungen', () => {
     assert.equal(result.correct, 3);
     assert.equal(result.tasks[1].given, '2');
     assert.ok(result.finished_at);
+
+    // die falsch beantwortete Aufgabe (t2) wird in die nächste Mathe-Übung gemischt
+    const pending = async (subject = 'Mathe') => (await api(`${f}/repeats?member_ids=${leaId}&subject=${subject}`, { token: cem })).data.counts[leaId];
+    assert.equal(await pending(), 1);
+    assert.equal(await pending('Deutsch'), 0, 'nur im selben Fach');
+    const make = async (extra = {}) => (await api(f, { token: cem, method: 'POST', body: {
+      member_ids: [leaId], title: 'Neu', subject: 'Mathe', points: 1, ...extra,
+      tasks: [{ kind: 'number', question: '2+2', answer: '4' }, { kind: 'number', question: '3+3', answer: '6' }],
+    } })).data[0].id;
+    const id2 = await make();
+    const { data: set2 } = await api(`${f}/${id2}`, { token: cem });
+    assert.equal(set2.tasks.length, 3);
+    assert.equal(set2.tasks[0].question, '2+2', 'nie als erste Aufgabe');
+    const rep = set2.tasks.find((t) => t.repeat);
+    assert.equal(rep.question, t2.question);
+    assert.equal(rep.solution, '21');
+    assert.equal((await api(`${f}/${id2}`, { token: lea })).data.tasks.find((t) => t.id === rep.id).repeat, undefined, 'Kind merkt nichts');
+    assert.equal(await pending(), 0, 'schon eingeplant');
+    // wieder falsch → kommt nochmal; abschaltbar; richtig → erledigt
+    await api(`${f}/${id2}/tasks/${rep.id}/answer`, { token: lea, method: 'POST', body: { given: '1' } });
+    await api(`${f}/${id2}/tasks/${rep.id}/answer`, { token: lea, method: 'POST', body: { given: '2' } });
+    assert.equal(await pending(), 1);
+    assert.equal((await api(`${f}/${await make({ repeats: false })}`, { token: cem })).data.tasks.length, 2);
+    const id3 = await make();
+    const rep3 = (await api(`${f}/${id3}`, { token: cem })).data.tasks.find((t) => t.repeat);
+    assert.equal((await api(`${f}/${id3}/tasks/${rep3.id}/answer`, { token: lea, method: 'POST', body: { given: String(rep3.choices.indexOf('21')) } })).data.task.correct, true);
+    assert.equal(await pending(), 0);
+
     assert.equal((await api(`${f}/${id}`, { token: cem, method: 'DELETE' })).status, 204);
   });
 });

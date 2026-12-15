@@ -1752,6 +1752,9 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .draft-choice input:not([type="radio"]) { flex: 1; min-width: 0; }
 .draft-choice input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 0; }
 .exercise-input { flex-wrap: wrap; }
+.exercise-repeat { display: flex; gap: 10px; align-items: flex-start; }
+.exercise-repeat input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
+.exercise-repeat span { display: flex; flex-direction: column; gap: 2px; }
 .exercise-paste { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--border, #ccc); border-radius: 12px; }
 .exercise-paste textarea { font-family: ui-monospace, monospace; font-size: 0.9rem; }
 .exercise-paste .error ul { margin: 4px 0 0; padding-left: 18px; }

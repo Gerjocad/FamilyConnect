@@ -57,6 +57,8 @@ export interface ExerciseTask {
   solution?: string;
   explanation?: string;
   draft?: DraftTask;
+  /** nur für Eltern: Wiederholung einer früher falsch beantworteten Aufgabe */
+  repeat?: boolean;
 }
 
 export interface ExerciseDetail extends ExerciseSet { tasks: ExerciseTask[] }
@@ -85,7 +87,10 @@ export function useExercises() {
     aiEnabled: () => api<{ enabled: boolean }>(`${base}/ai`),
     generate: (data: { member_id: number | null; subject: string; topic: string; count: number; grade: string }) =>
       api<Draft>(`${base}/generate`, { method: 'POST', body: data, timeoutMs: 180_000 }),
-    create: async (data: Draft & { member_ids: number[]; subject: string; points: number; request: string }) => {
+    /** wie viele früher falsch beantwortete Aufgaben je Kind zum Wiederholen anstehen */
+    repeats: (memberIds: number[], subject: string) =>
+      api<{ counts: Record<number, number> }>(`${base}/repeats?member_ids=${memberIds.join(',')}&subject=${encodeURIComponent(subject)}`),
+    create: async (data: Draft & { member_ids: number[]; subject: string; points: number; request: string; repeats: boolean }) => {
       const created = await api<ExerciseSet[]>(base, { method: 'POST', body: data });
       await reload();
       return created;

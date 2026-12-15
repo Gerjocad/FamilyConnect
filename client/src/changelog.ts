@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.8.2',
+    date: '2026-12-15',
+    title: 'Übungen: falsche Aufgaben kommen wieder',
+    changes: [
+      'Aufgaben, die ein Kind falsch gelöst hat, werden gesammelt und in die nächste Übung im selben Fach zufällig dazwischengemischt – so lange, bis sie richtig gelöst sind',
+      'Beim Zuweisen steht, wie viele es sind; abschalten mit einem Haken',
+      'Eltern sehen in der Auswertung 🔁 bei Wiederholungen, das Kind merkt nichts',
+      'Behoben: Bei Auswahl-Aufgaben wie „1/2“ und „−1/2“ wurde manchmal die falsche Lösung gespeichert',
+    ],
+  },
+  {
     version: '2.8.1',
     date: '2026-12-15',
     title: 'Übungen aus dem Chat einfügen',

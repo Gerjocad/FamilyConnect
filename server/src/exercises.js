@@ -10,6 +10,8 @@ import { isManager } from './permissions.js';
 
 export const KINDS = ['choice', 'number', 'text', 'truefalse'];
 export const MAX_TASKS = 30;
+/** so viele früher falsch beantwortete Aufgaben werden höchstens in eine neue Übung gemischt */
+export const MAX_REPEATS = 10;
 const MAX_ATTEMPTS = 2;
 
 // --- Antworten prüfen ---------------------------------------------------------------------------------
@@ -97,7 +99,10 @@ export function cleanTask(raw, index = 0) {
     choices = (Array.isArray(raw.choices) ? raw.choices : []).map((c) => clean(c, 200)).filter(Boolean).slice(0, 6);
     if (choices.length < 2) return { error: `${where}: mindestens 2 Antworten zur Auswahl` };
     const a = alternatives[0] ?? '';
-    let i = /^\d+$/.test(a) && Number(a) < choices.length && !choices.includes(a) ? Number(a) : choices.findIndex((c) => normalizeText(c) === normalizeText(a));
+    // erst genau vergleichen – normalizeText entfernt Zeichen wie „-“ und „/“, dann wären „1/2“ und „-1/2“ gleich
+    const exact = (x) => choices.findIndex((c) => c.trim().replace(/[−–]/g, '-') === String(x).trim().replace(/[−–]/g, '-'));
+    let i = /^\d+$/.test(a) && Number(a) < choices.length && !choices.includes(a) ? Number(a) : exact(a);
+    if (i < 0) i = choices.findIndex((c) => normalizeText(c) === normalizeText(a));
     if (i < 0) i = choices.findIndex((c) => alternatives.some((x) => normalizeText(x) === normalizeText(c)));
     if (i < 0) return { error: `${where}: die richtige Antwort ist nicht unter der Auswahl` };
     answer = String(i);
@@ -303,9 +308,21 @@ export function exercisesRouter(db, { auth, member, publish, push, generator }) 
       hint: t.attempts > 0 || full ? t.hint : '',
     };
     if (final || full) Object.assign(view, { solution: solutionText(t), explanation: t.explanation });
-    if (full) Object.assign(view, { draft: draftOf(t) });
+    if (full) Object.assign(view, { draft: draftOf(t), repeat: Boolean(t.origin_id) });
     return view;
   };
+
+  /**
+   * Früher falsch beantwortete Aufgaben eines Kindes im selben Fach, die noch nicht wiederholt wurden.
+   * Wiederholungen zeigen über origin_id auf die erste Aufgabe; zählt nur die jeweils neueste Fassung –
+   * ist sie richtig gelöst oder noch offen, ist die Aufgabe erledigt bzw. schon eingeplant.
+   */
+  const repeatsFor = (familyId, memberId, subject, limit = MAX_REPEATS) => db.prepare(`
+    SELECT t.*, COALESCE(t.origin_id, t.id) AS root FROM exercise_tasks t JOIN exercise_sets s ON s.id = t.set_id
+    WHERE s.family_id = ? AND s.member_id = ? AND s.subject = ? AND t.correct = 0
+      AND NOT EXISTS (SELECT 1 FROM exercise_tasks u JOIN exercise_sets us ON us.id = u.set_id
+        WHERE us.family_id = s.family_id AND us.member_id = s.member_id AND u.id > t.id AND COALESCE(u.origin_id, u.id) = COALESCE(t.origin_id, t.id))
+    ORDER BY t.id LIMIT ?`).all(familyId, memberId, subject, limit);
 
   router.get(`${base}/ai`, auth, member, managers, (req, res) => res.json({ enabled: Boolean(generator?.enabled) }));
 
@@ -314,6 +331,16 @@ export function exercisesRouter(db, { auth, member, publish, push, generator }) 
       ? db.prepare('SELECT * FROM exercise_sets WHERE family_id = ? ORDER BY id DESC LIMIT 200').all(req.familyId)
       : db.prepare('SELECT * FROM exercise_sets WHERE family_id = ? AND member_id = ? ORDER BY id DESC LIMIT 200').all(req.familyId, req.user.id);
     res.json(rows.map(summary));
+  });
+
+  // Wie viele falsche Aufgaben je Kind zum Wiederholen anstehen: ?member_ids=1,2&subject=Mathe → { counts: { 1: 3 } }
+  router.get(`${base}/repeats`, auth, member, managers, (req, res) => {
+    const subject = clean(req.query.subject, 60);
+    const counts = {};
+    for (const id of String(req.query.member_ids ?? '').split(',').map(Number).filter(Boolean)) {
+      counts[id] = repeatsFor(req.familyId, id, subject).length;
+    }
+    res.json({ counts });
   });
 
   router.get(`${base}/:setId`, auth, member, (req, res) => {
@@ -359,13 +386,23 @@ export function exercisesRouter(db, { auth, member, publish, push, generator }) 
     const points = Math.min(100, Math.max(0, Number.isInteger(Number(b.points)) ? Number(b.points) : 1));
     const emoji = [...clean(b.emoji, 8)].slice(0, 2).join('') || '📝';
     const created = [];
+    const counts = [];
     db.exec('BEGIN');
     try {
       for (const memberId of valid) {
         const { lastInsertRowid: setId } = db.prepare('INSERT INTO exercise_sets (family_id, member_id, title, subject, emoji, points, request, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
           .run(req.familyId, memberId, title, clean(b.subject, 60), emoji, points, clean(b.request, 1500), req.user.id);
-        const insert = db.prepare('INSERT INTO exercise_tasks (set_id, position, kind, question, choices, answer, hint, explanation) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-        tasks.forEach((t, i) => insert.run(setId, i, t.kind, t.question, JSON.stringify(t.choices), t.answer, t.hint, t.explanation));
+        // früher falsch beantwortete Aufgaben zufällig dazwischenmischen (nie als erste Aufgabe)
+        const list = tasks.map((t) => ({ ...t, choices: JSON.stringify(t.choices), origin: null }));
+        if (b.repeats !== false) {
+          const room = Math.max(0, MAX_TASKS - list.length);
+          for (const r of repeatsFor(req.familyId, memberId, clean(b.subject, 60), Math.min(MAX_REPEATS, room))) {
+            list.splice(1 + Math.floor(Math.random() * list.length), 0, { ...r, origin: r.root });
+          }
+        }
+        const insert = db.prepare('INSERT INTO exercise_tasks (set_id, position, kind, question, choices, answer, hint, explanation, origin_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        list.forEach((t, i) => insert.run(setId, i, t.kind, t.question, t.choices, t.answer, t.hint, t.explanation, t.origin));
+        counts.push(list.length);
         created.push(Number(setId));
       }
       db.exec('COMMIT');
@@ -376,7 +413,7 @@ export function exercisesRouter(db, { auth, member, publish, push, generator }) 
     changed(req.familyId);
     for (const [i, memberId] of valid.entries()) {
       if (memberId === req.user.id) continue;
-      push?.notify([memberId], { title: `${emoji} Neue Übung: ${title}`, body: `${tasks.length} Aufgaben${points ? ` · ${points} ${points === 1 ? 'Punkt' : 'Punkte'} pro richtiger Antwort` : ''}`, path: `/uebungen/${created[i]}` });
+      push?.notify([memberId], { title: `${emoji} Neue Übung: ${title}`, body: `${counts[i]} Aufgaben${points ? ` · ${points} ${points === 1 ? 'Punkt' : 'Punkte'} pro richtiger Antwort` : ''}`, path: `/uebungen/${created[i]}` });
     }
     res.status(201).json(created.map((id) => summary(db.prepare('SELECT * FROM exercise_sets WHERE id = ?').get(id))));
   });

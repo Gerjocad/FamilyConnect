@@ -122,6 +122,8 @@ function CreateDialog({ ex, onClose }: { ex: Exercises; onClose(): void }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [ai, setAi] = useState<boolean | null>(null);
   const [pasting, setPasting] = useState(false);
+  const [repeatCounts, setRepeatCounts] = useState<Record<number, number>>({});
+  const [mixRepeats, setMixRepeats] = useState(true);
   const { busy, error, run, setError } = useAsync();
 
   useEffect(() => {
@@ -130,6 +132,12 @@ function CreateDialog({ ex, onClose }: { ex: Exercises; onClose(): void }) {
   useEffect(() => {
     if (memberIds.length === 1) setGrade(storage.get(`exercise-grade-${memberIds[0]}`) || '7. Klasse');
   }, [memberIds]);
+
+  useEffect(() => {
+    if (!draft || !memberIds.length) return setRepeatCounts({});
+    ex.repeats(memberIds, subject).then((r) => setRepeatCounts(r.counts)).catch(() => setRepeatCounts({}));
+  }, [!!draft, memberIds.join(','), subject]); // eslint-disable-line react-hooks/exhaustive-deps
+  const repeatTotal = memberIds.reduce((n, id) => n + (repeatCounts[id] ?? 0), 0);
 
   const generate = () => void run(async () => {
     if (memberIds.length === 1) storage.set(`exercise-grade-${memberIds[0]}`, grade);
@@ -141,7 +149,7 @@ function CreateDialog({ ex, onClose }: { ex: Exercises; onClose(): void }) {
     if (!memberIds.length) return setError('Für wen ist die Übung?');
     void run(async () => {
       storage.set('exercise-points', String(points));
-      const created = await ex.create({ ...draft, member_ids: memberIds, subject, points, request: topic });
+      const created = await ex.create({ ...draft, member_ids: memberIds, subject, points, request: topic, repeats: mixRepeats });
       onClose();
       if (created.length === 1) navigate(`/uebungen/${created[0].id}`);
     });
@@ -253,6 +261,18 @@ function CreateDialog({ ex, onClose }: { ex: Exercises; onClose(): void }) {
               <span>Für wen?</span>
               <MemberPicker value={memberIds} onChange={setMemberIds} />
             </div>
+            {repeatTotal > 0 && (
+              <label className="checkbox exercise-repeat">
+                <input type="checkbox" checked={mixRepeats} onChange={(e) => setMixRepeats(e.target.checked)} />
+                <span>
+                  🔁 Falsch gelöste Aufgaben von früher dazwischenmischen
+                  <small className="hint">
+                    {memberIds.filter((id) => repeatCounts[id]).map((id) => `${family.members.find((m) => m.id === id)?.name.split(' ')[0] ?? ''}: ${repeatCounts[id]}`).join(' · ')}
+                    {' '}– so lange, bis sie richtig gelöst sind
+                  </small>
+                </span>
+              </label>
+            )}
             {error && <p className="error">{error}</p>}
             <div className="form-actions">
               <button type="button" className="button" disabled={busy} onClick={() => setDraft(null)}>Zurück</button>
@@ -543,7 +563,7 @@ function Review({ set, mine }: { set: { tasks: ExerciseTask[]; correct: number; 
           <li key={t.id} className={t.correct === null ? 'open' : t.correct ? 'right' : 'wrong'}>
             <span className="exercise-mark" aria-hidden>{t.correct === null ? '·' : t.correct ? '✓' : '✗'}</span>
             <span className="exercise-main">
-              <span>{t.question}</span>
+              <span>{t.repeat && <span className="exercise-repeat-tag" title="Wiederholung einer früher falsch gelösten Aufgabe">🔁 </span>}{t.question}</span>
               <small>
                 {t.given != null && <>Antwort: <b>{t.kind === 'choice' ? t.choices[Number(t.given)] ?? t.given : t.kind === 'truefalse' ? (t.given === 'wahr' ? 'Wahr' : 'Falsch') : t.given}</b>{t.attempts > 1 && t.correct ? ' (2. Versuch)' : ''} · </>}
                 {t.solution != null && <>Lösung: <b>{t.solution}</b></>}
