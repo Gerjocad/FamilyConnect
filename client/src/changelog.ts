@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.8.1',
+    date: '2026-12-15',
+    title: 'Übungen aus dem Chat einfügen',
+    changes: [
+      '„Selbst eintragen“ hat jetzt ein Textfeld: Aufgaben, die Claude im Chat geschrieben hat, einfach hineinkopieren – Frage, Art, Lösung, Tipp und Erklärung werden automatisch erkannt',
+      'Funktioniert ohne KI-Schlüssel auf dem Server',
+    ],
+  },
+  {
     version: '2.8',
     date: '2026-12-14',
     title: 'Neu: Übungen für die Kinder',

@@ -10,6 +10,7 @@ import {
   KIND_LABEL, SUBJECTS, emptyTask, useExercise, useExercises,
   type AnswerResult, type Draft, type DraftTask, type ExerciseKind, type ExerciseSet, type ExerciseTask,
 } from '../exercises';
+import { parseExerciseText } from '../exerciseText';
 import { usePermissions } from '../permissions';
 import { useFamily } from '../session';
 
@@ -120,6 +121,7 @@ function CreateDialog({ ex, onClose }: { ex: Exercises; onClose(): void }) {
   const [points, setPoints] = useState(() => Number(storage.get('exercise-points')) || 1);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [ai, setAi] = useState<boolean | null>(null);
+  const [pasting, setPasting] = useState(false);
   const { busy, error, run, setError } = useAsync();
 
   useEffect(() => {
@@ -197,12 +199,12 @@ function CreateDialog({ ex, onClose }: { ex: Exercises; onClose(): void }) {
                 <input type="number" min={0} max={100} value={points} onChange={(e) => setPoints(Math.max(0, Number(e.target.value) || 0))} />
               </label>
             </div>
-            {ai === false && <p className="hint">Die KI ist auf dem Server nicht eingerichtet – du kannst die Aufgaben aber selbst schreiben.</p>}
+            {ai === false && <p className="hint">Ohne KI auf dem Server: Lass dir die Aufgaben hier im Claude-Chat schreiben und füge sie über „Selbst eintragen“ ein.</p>}
             {busy && <p className="hint">✨ Claude stellt die Aufgaben zusammen … das dauert meist 20–60 Sekunden.</p>}
             {error && <p className="error">{error}</p>}
             <div className="form-actions">
-              <button type="button" className="button" disabled={busy} onClick={() => setDraft({ title: topic.slice(0, 60) || subject, emoji: SUBJECTS.find((s) => s.label === subject)?.emoji ?? '📝', tasks: [emptyTask()] })}>
-                Selbst schreiben
+              <button type="button" className="button" disabled={busy} onClick={() => { setDraft({ title: topic.slice(0, 60) || subject, emoji: SUBJECTS.find((s) => s.label === subject)?.emoji ?? '📝', tasks: [] }); setPasting(true); }}>
+                Selbst eintragen
               </button>
               <span className="spacer" />
               <button type="button" className="button primary" disabled={busy || !ai || !topic.trim()} onClick={generate}>
@@ -222,7 +224,23 @@ function CreateDialog({ ex, onClose }: { ex: Exercises; onClose(): void }) {
                 <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} maxLength={80} required />
               </label>
             </div>
-            <p className="hint">Tippe eine Aufgabe an, um sie zu ändern. Die Lösungen sieht das Kind erst nach seiner Antwort.</p>
+            {pasting ? (
+              <PasteBox onCancel={draft.tasks.length ? () => setPasting(false) : undefined}
+                onManual={() => { setDraft({ ...draft, tasks: [...draft.tasks, emptyTask()] }); setPasting(false); }}
+                onApply={(parsed) => {
+                const subj = SUBJECTS.find((x) => x.label.toLowerCase() === parsed.subject.toLowerCase());
+                if (subj) setSubject(subj.label);
+                setDraft({
+                  title: parsed.title || draft.title,
+                  emoji: parsed.emoji || (subj?.emoji ?? draft.emoji),
+                  tasks: [...draft.tasks.filter((t) => t.question.trim()), ...parsed.tasks],
+                });
+                if (!parsed.errors.length) setPasting(false);
+              }} />
+            ) : (
+              <button type="button" className="link-button" onClick={() => setPasting(true)}>📋 Aufgaben aus dem Chat einfügen</button>
+            )}
+            {draft.tasks.length > 0 && <p className="hint">Tippe eine Aufgabe an, um sie zu ändern. Die Lösungen sieht das Kind erst nach seiner Antwort.</p>}
             <ol className="draft-list">
               {draft.tasks.map((t, i) => (
                 <DraftRow key={i} task={t} index={i}
@@ -246,6 +264,51 @@ function CreateDialog({ ex, onClose }: { ex: Exercises; onClose(): void }) {
         )}
       </form>
     </Modal>
+  );
+}
+
+/** Textfeld zum Einfügen der Aufgaben, die Claude im Chat geschrieben hat */
+function PasteBox({ onApply, onCancel, onManual }: { onApply(p: ReturnType<typeof parseExerciseText>): void; onCancel?(): void; onManual(): void }) {
+  const [text, setText] = useState('');
+  const [errors, setErrors] = useState<string[]>([]);
+  const [added, setAdded] = useState<number | null>(null);
+  const apply = () => {
+    const parsed = parseExerciseText(text);
+    setErrors(parsed.errors);
+    setAdded(parsed.tasks.length);
+    if (parsed.tasks.length || parsed.title) onApply(parsed);
+    if (!parsed.errors.length) setText('');
+  };
+  const paste = async () => {
+    try {
+      setText(await navigator.clipboard.readText());
+    } catch {
+      setErrors(['Einfügen ging nicht automatisch – bitte lange ins Feld tippen und „Einfügen“ wählen.']);
+    }
+  };
+  return (
+    <div className="exercise-paste">
+      <label>
+        📋 Aufgaben aus dem Chat einfügen
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={7} spellCheck={false}
+          placeholder={'Sag Claude im Chat z. B. „10 Aufgaben Plus & Minus, 7. Klasse“, kopiere den Textblock und füge ihn hier ein.\n\n1. (−7) + (−5)\nArt: Zahl\nLösung: -12\nTipp: …'} />
+      </label>
+      {errors.length > 0 && (
+        <div className="error">
+          {added ? <p>{plural(added, 'Aufgabe', 'Aufgaben')} übernommen, aber:</p> : null}
+          <ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul>
+        </div>
+      )}
+      <div className="form-actions">
+        {onCancel && <button type="button" className="button" onClick={onCancel}>Schließen</button>}
+        {!text && typeof navigator.clipboard?.readText === 'function' && <button type="button" className="button" onClick={() => void paste()}>Aus Zwischenablage</button>}
+        <span className="spacer" />
+        <button type="button" className="button primary" disabled={!text.trim()} onClick={apply}>Übernehmen</button>
+      </div>
+      <button type="button" className="link-button" onClick={onManual}>
+        Oder: eine Aufgabe von Hand schreiben
+      </button>
+    </div>
   );
 }
 

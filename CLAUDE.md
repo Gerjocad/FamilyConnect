@@ -19,6 +19,33 @@ Bastelprojekten: [docs/README.md](docs/README.md).
 - Bei jeder sichtbaren Änderung oben in `client/src/changelog.ts` einen Eintrag ergänzen (`apk: true`, wenn eine neue
   Android-App nötig ist).
 
+## Übungen per Chat
+
+Wünscht sich der Nutzer Übungsaufgaben („10 Aufgaben Plus & Minus, 7. Klasse“), schreibe sie als **einen Codeblock** in
+genau diesem Format – die App liest ihn unter Übungen → „Selbst eintragen“ (Parser: `client/src/exerciseText.ts`):
+
+```
+Titel: Plus & Minus mit rationalen Zahlen
+Symbol: ➕
+Fach: Mathe
+
+1. (−7) + (−5)
+Art: Zahl
+Lösung: -12
+Tipp: Zwei negative Zahlen: Beträge addieren, das Minus bleibt.
+Erklärung: 7 + 5 = 12, beide negativ, also −12.
+
+2. Welche Zahl ist am kleinsten?
+Art: Auswahl
+Antworten: -3 | -5 | 0,5
+Lösung: -5
+```
+
+Arten: `Zahl` (auch Komma, Bruch `-3/4`; gleichwertige Werte zählen), `Auswahl` (`Antworten:` mit `|`, `Lösung:` =
+Text der richtigen Antwort), `Wahr/Falsch` (`Lösung: wahr|falsch`), `Wort` (optional `Auch richtig: a | b`). Jede
+Lösung vorher nachrechnen; Tipp verrät die Lösung nicht. Fach: Mathe, Deutsch, Englisch, Sachkunde, Türkisch, Religion,
+Sonstiges. Schwerpunkt der Familie: Mathe 7. Klasse, rationale Zahlen.
+
 ## Aufbau
 
 - `server/` – Node 22, Express 5 (keine Regex-Parameter in Routen), `node:sqlite`. Tests: `npm test` im Ordner
