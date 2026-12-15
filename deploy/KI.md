@@ -1,4 +1,4 @@
-# Rezept-Import per KI (optional)
+# KI für Rezept-Import und Übungen (optional)
 
 Ohne KI übernimmt FamilyConnect Rezepte von allen Seiten, die ihre Rezepte maschinenlesbar
 beschreiben (schema.org) – das sind fast alle großen Rezeptseiten wie Chefkoch, Lecker,
@@ -9,11 +9,17 @@ Mit einem Schlüssel für die Claude-API (Anthropic) kann FamilyConnect zusätzl
 - Blogs und Seiten **ohne** Rezept-Daten auslesen und
 - **eingefügten Text** (z. B. aus WhatsApp oder einer Video-Beschreibung) in ein Rezept verwandeln.
 
+Derselbe Schlüssel schaltet auch die **Übungen** frei: Eltern lassen dort Aufgaben für die Kinder
+von Claude zusammenstellen („✨ Aufgaben erstellen lassen“).
+
 ## Kosten
 
 Abgerechnet wird pro Nutzung. Ein Rezept kostet mit dem voreingestellten, günstigen Modell
 (Claude Haiku) etwa 1–2 Cent. Unter console.anthropic.com → *Billing* lässt sich ein festes
 Monatslimit einstellen, z. B. 5 €.
+
+Übungen nutzen ein stärkeres Modell (Claude Opus), damit die Lösungen stimmen: etwa 10–30 Cent
+pro Übung mit 10 Aufgaben.
 
 ## Einrichten
 
@@ -35,7 +41,7 @@ Monatslimit einstellen, z. B. 5 €.
    journalctl -u familyconnect -n 5
    ```
    Dort sollte „Rezept-Import per KI: aktiv“ stehen. In der App erscheint beim neuen Rezept
-   der Reiter „Text einfügen“.
+   der Reiter „Text einfügen“, und unter „Übungen“ ist „✨ Aufgaben erstellen lassen“ antippbar.
 
 Abschalten: Datei löschen (`sudo rm /etc/familyconnect/anthropic.key`).
 
