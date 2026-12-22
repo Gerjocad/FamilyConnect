@@ -170,6 +170,8 @@ describe('Finanzen: gültig ab, Abbuchung, gleich viel übrig, Haushaltsgeld', (
     assert.equal((await api(`${f}?month=2027-02`, { token: mama })).data.checks.length, 1);
     assert.equal((await api(`${f}?month=2027-03`, { token: mama })).data.previous.month, '2027-02');
     const { data: year } = await api(`${f}/year?from=2027-01`, { token: mama });
+    const { data: four } = await api(`${f}/year?from=2027-11&count=4`, { token: mama });
+    assert.deepEqual(four.months.map((m) => m.month), ['2027-11', '2027-12', '2028-01', '2028-02'], 'nächste 4 Monate, auch übers Jahresende');
     assert.equal(year.months.length, 12);
     assert.deepEqual(year.months.slice(0, 4).map((m) => [m.month, m.spent, m.budget]), [['2027-01', 0, 60000], ['2027-02', 42000, 60000], ['2027-03', 5000, 60000], ['2027-04', 0, 60000]]);
     assert.equal(year.months[3].needed, 110000 + 5000 + 60000, 'Miete neu + Kfz anteilig + Budget');
@@ -306,7 +308,7 @@ describe('Finanzen: Umstellung beim Start', () => {
 });
 
 describe('Finanzen: Extrakonten', () => {
-  test('nur eigene, Vorschlag = was übrig bleibt oder fester Betrag, Kontostand aus Abgehaktem', async () => {
+  test('nur eigene, Vorschlag = fester Betrag (sonst am Monatsende eintragen), Kontostand aus Abgehaktem', async () => {
     const reg = async (name) => (await api('/auth/register', { method: 'POST', body: { name, email: `${name}@geld6.test`, password: 'geheim123' } })).data.token;
     const tok = await reg('Spar');
     const other = await reg('Andere');
@@ -321,9 +323,9 @@ describe('Finanzen: Extrakonten', () => {
     assert.equal((await api(`${f}/savings`, { token: tok, method: 'POST', body: { name: 'Extrakonto 2', mode: 'rest' } })).status, 201);
     const get = async (token = tok, m = '2027-01') => (await api(`${f}?month=${m}`, { token })).data.savings;
     let [a, b] = await get();
-    // „Gleich viel übrig“ mit zwei Eltern: 1000 € frei, davon 300 € fest auf Konto 1, Rest 700 € auf Konto 2
+    // fester Betrag wird vorgeschlagen; „rest“ kommt vom gemeinsamen Konto und wird am Monatsende eingetragen
     assert.equal(a.planned, 30000);
-    assert.equal(b.planned, 70000);
+    assert.equal(b.planned, 0);
     assert.deepEqual(await get(other), [], 'die anderen sehen meine Extrakonten nicht');
     assert.equal((await api(`${f}/savings/${a.id}`, { token: other, method: 'PUT', body: { amount: 1 } })).status, 404);
     assert.equal((await api(`${f}/checks`, { token: other, method: 'PUT', body: { month: '2027-01', key: `saving:${a.id}`, done: true, amount: 5 } })).status, 404);

@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { api } from '../api';
 import { Avatar } from '../components/Avatar';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
@@ -9,6 +10,7 @@ import {
   INTERVAL_LABELS, MONTH_NAMES, TREATMENT_LABELS, activeIn, dueIn, euro, monthName, parseEuro, perMonth, shiftMonth, thisMonth, useFinance,
   type FinanceEntry, type FinanceInterval, type FinanceSavings, type FinanceSpending, type FinanceKind, type FinanceState, type Treatment,
 } from '../finance';
+import { onLiveChange } from '../live';
 import { usePermissions } from '../permissions';
 import { useFamily } from '../session';
 
@@ -41,8 +43,13 @@ export function FinancePage() {
     <div className={`page finance-page ${wide ? 'wide' : 'narrow'}`}>
       <header className="page-header"><h1>Finanzen</h1></header>
       {finance.error && <p className="error">{finance.error}</p>}
-      {state && <OverviewCard state={state} month={month} onMonth={setMonth} />}
-      {state && wide && <YearOverview month={month} onPick={setMonth} state={state} />}
+      <PayBanner />
+      {state && (
+        <div className="finance-top">
+          <OverviewCard state={state} month={month} onMonth={setMonth} />
+          {wide && <YearOverview month={month} onPick={setMonth} state={state} />}
+        </div>
+      )}
       {state && (
         <div className="finance-grid">
           <TransferCard state={state} onCheck={finance.setCheck} />
@@ -109,6 +116,63 @@ export function FinancePage() {
         />
       )}
     </div>
+  );
+}
+
+interface PayMonth { month: string; needed: number; transfers: Record<string, number>; checks: { key: string; amount: number }[] }
+
+/** Ganz oben: wie viel jeder mit seinem Gehalt aufs gemeinsame Konto überweist (Gehalt Dezember → für Januar) */
+function PayBanner() {
+  const { family, member } = useFamily();
+  // ab Monatsmitte geht es ums Gehalt dieses Monats, also um die Überweisung für den nächsten Monat
+  const [pay, setPay] = useState(() => (new Date().getDate() >= 15 ? shiftMonth(thisMonth(), 1) : thisMonth()));
+  const [data, setData] = useState<{ people: { id: number; name: string }[]; months: PayMonth[] } | null>(null);
+  const { run, error } = useAsync();
+  const base = `/families/${family.id}/finance`;
+  const load = useCallback(() => api<{ people: { id: number; name: string }[]; months: PayMonth[] }>(`${base}/year?from=${pay}&count=1`).then(setData, () => undefined), [base, pay]);
+  useEffect(() => {
+    void load();
+    return onLiveChange((r) => r === 'finance' && void load());
+  }, [load]);
+  const m = data?.months[0];
+  if (!data || !m || m.month !== pay) return null;
+  const sum = data.people.reduce((a, p) => a + Math.max(0, m.transfers[p.id] ?? 0), 0);
+  return (
+    <section className="card pay-banner">
+      <header className="section-header">
+        <h2>💸 Mit dem Gehalt von {SHORT_MONTH(shiftMonth(pay, -1))} überweisen</h2>
+        <span className="muted">für {monthName(pay)}</span>
+        <span className="spacer" />
+        <div className="month-switch">
+          <button type="button" className="icon-button" aria-label="Voriger Monat" onClick={() => setPay(shiftMonth(pay, -1))}><Icon name="left" size={18} /></button>
+          <button type="button" className="icon-button" aria-label="Nächster Monat" onClick={() => setPay(shiftMonth(pay, 1))}><Icon name="right" size={18} /></button>
+        </div>
+      </header>
+      <ul className="pay-list">
+        {data.people.map((p) => {
+          const amount = m.transfers[p.id] ?? 0;
+          const key = `transfer:${p.id}`;
+          const done = m.checks.some((c) => c.key === key);
+          const who = member(p.id);
+          return (
+            <li key={p.id} className={done ? 'done' : ''}>
+              {who && <Avatar member={who} size={44} />}
+              <span className="pay-who">
+                <strong>{p.name.split(' ')[0]}</strong>
+                <small className="muted">{amount >= 0 ? 'aufs gemeinsame Konto' : 'bekommt vom gemeinsamen Konto'}</small>
+              </span>
+              <span className="pay-amount">{euro(Math.abs(amount))}</span>
+              <label className="checkbox transfer-check">
+                <input type="checkbox" checked={done}
+                  onChange={(e) => void run(async () => { await api(`${base}/checks`, { method: 'PUT', body: { month: pay, key, done: e.target.checked, amount } }); await load(); })} /> überwiesen
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      <small className="hint">Zusammen {euro(sum)} – davon werden im {SHORT_MONTH(pay)} die gemeinsamen Kosten ({euro(m.needed)}) bezahlt.</small>
+      {error && <p className="error">{error}</p>}
+    </section>
   );
 }
 
@@ -462,11 +526,9 @@ function OverviewCard({ state, month, onMonth }: { state: FinanceState; month: s
   const paidBack = summary.people.reduce((a, p) => a + Math.max(0, -p.transfer), 0);
   const sharedIn = transfersIn + summary.shared_income;
   const sharedOut = summary.shared_expenses + paidBack;
-  // auf die eigenen Extrakonten (nur in der eigenen Spalte): abgehakter Betrag, sonst der Vorschlag
-  const { user } = useFamily();
-  const mine = (id: number) => (id === user.id ? state.savings : []);
-  const savedOf = (id: number) => mine(id).reduce((a, x) => a + (x.done ?? x.planned), 0);
-  const savingHint = (id: number) => mine(id).map((x) => x.name).join(' + ');
+  // Extrakonten bekommen Geld vom gemeinsamen Konto – der Betrag wird am Monatsende eingetragen (abgehakt)
+  const savedDone = state.savings.filter((x) => x.done !== null);
+  const saved = savedDone.reduce((a, x) => a + (x.done ?? 0), 0);
   const cols = [
     {
       key: 'shared', icon: <span className="finance-icon" aria-hidden>🏦</span>, name: 'Gemeinsames Konto',
@@ -476,6 +538,12 @@ function OverviewCard({ state, month, onMonth }: { state: FinanceState; month: s
         ['Überweisung', null, ''],
       ] as [string, number | null, string][],
       free: sharedIn - sharedOut, freeLabel: 'Bleibt als Puffer',
+      after: state.savings.length ? (
+        <div className="overview-after">
+          <span>🐷 Aufs Extrakonto<small className="muted">{saved ? savedDone.map((x) => x.name).join(' + ') : 'vom Rest – trägst du am Monatsende ein'}</small></span>
+          <b>{saved ? euro(saved) : '–'}</b>
+        </div>
+      ) : null,
     },
     ...summary.people.map((p) => ({
       key: String(p.user_id), icon: member(p.user_id) ? <Avatar member={member(p.user_id)!} size={26} /> : null, name: member(p.user_id)?.name.split(' ')[0] ?? '',
@@ -483,9 +551,8 @@ function OverviewCard({ state, month, onMonth }: { state: FinanceState; month: s
         ['Kommt aufs Konto', p.income, 'Einkommen'],
         ['Wird fest abgebucht', -(p.family_paid + p.expenses), [p.family_paid && `🤝 ${euro(p.family_paid)}`, p.expenses && `👤 ${euro(p.expenses)}`].filter(Boolean).join(' · ') || '–'],
         ['Überweisung', p.transfer > 0 ? -p.transfer : p.transfer < 0 ? -p.transfer : 0, p.transfer >= 0 ? 'aufs gemeinsame Konto' : 'bekommt vom gemeinsamen Konto'],
-        ...(mine(p.user_id).length ? [['Aufs Extrakonto', -savedOf(p.user_id), savingHint(p.user_id)]] : []),
       ] as [string, number | null, string][],
-      free: p.left - savedOf(p.user_id), freeLabel: 'Bleibt frei',
+      free: p.left, freeLabel: 'Bleibt frei', after: null,
     })),
   ];
   return (
@@ -514,6 +581,7 @@ function OverviewCard({ state, month, onMonth }: { state: FinanceState; month: s
               <span>{c.freeLabel}</span>
               <strong className={c.free < 0 ? 'negative' : ''}>{euro(c.free)}</strong>
             </div>
+            {c.after}
           </div>
         ))}
       </div>
@@ -825,7 +893,7 @@ function SavingsCard({ state, month, onCheck, onAdd, onSave, onRemove }: {
       </header>
       {state.savings.length === 0 ? (
         <>
-          <p className="muted">Konten fürs Ersparte: Jeden Monat geht ein fester Betrag oder alles, was bei dir frei bleibt, darauf. Nur du siehst sie.</p>
+          <p className="muted">Konten fürs Ersparte: Am Monatsende kommt der Rest vom gemeinsamen Konto drauf – den Betrag trägst du dann ein. Nur du siehst sie.</p>
           <button type="button" className="button" onClick={() => void run(async () => {
             await onAdd({ name: 'Extrakonto 1', mode: 'rest' });
             await onAdd({ name: 'Extrakonto 2', mode: 'fixed', amount: 0 });
@@ -834,21 +902,21 @@ function SavingsCard({ state, month, onCheck, onAdd, onSave, onRemove }: {
       ) : (
         <ul className="transfer-list">
           {state.savings.map((x) => {
-            const text = x.done !== null ? cents(x.done) : amounts[x.id] ?? cents(x.planned);
+            const text = x.done !== null ? cents(x.done) : amounts[x.id] ?? (x.planned ? cents(x.planned) : '');
             const value = parseEuro(text);
             return (
               <li key={x.id} className={x.done !== null ? 'done' : ''}>
                 <div className="transfer-main">
                   <strong>{x.name} <span className="savings-balance">{euro(x.balance)}</span></strong>
                   <small className="muted">
-                    {x.mode === 'fixed' ? `fest ${euro(x.amount)} im Monat` : 'jeden Monat, was bei dir frei bleibt'}
+                    {x.mode === 'fixed' ? `fest ${euro(x.amount)} im Monat vom gemeinsamen Konto` : 'vom gemeinsamen Konto · Betrag am Monatsende eintragen'}
                     {' · '}<button type="button" className="link-button" onClick={() => setEditing(x)}>ändern</button>
                   </small>
                 </div>
                 <span className="transfer-side">
                   <label className="savings-amount">
                     <span className="muted">{SHORT_MONTH(month)}:</span>
-                    <input inputMode="decimal" value={text} disabled={x.done !== null} aria-label={`Betrag auf ${x.name}`}
+                    <input inputMode="decimal" value={text} disabled={x.done !== null} aria-label={`Betrag auf ${x.name}`} placeholder="0,00"
                       onChange={(e) => setAmounts({ ...amounts, [x.id]: e.target.value })} /> €
                   </label>
                   <label className="checkbox transfer-check">
@@ -863,7 +931,7 @@ function SavingsCard({ state, month, onCheck, onAdd, onSave, onRemove }: {
       )}
       {state.savings.length > 0 && (
         <div className="row">
-          <small className="hint">Den Betrag kannst du vor dem Abhaken ändern. Der Kontostand zählt alles Abgehakte zusammen. Nur du siehst diese Konten.</small>
+          <small className="hint">Am Monatsende eintragen, was vom gemeinsamen Konto aufs Extrakonto geht, und abhaken. Der Kontostand zählt alles Abgehakte zusammen. Nur du siehst diese Konten.</small>
           <span className="spacer" />
           <button type="button" className="button small" onClick={() => setEditing('new')}>+ Konto</button>
         </div>
@@ -910,13 +978,13 @@ function SavingsDialog({ saving, defaultName, onClose, onSave, onRemove }: {
         <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} required /></label>
         <div className="field">
           <span>Jeden Monat überweisen</span>
-          <label className={`treatment-option ${mode === 'rest' ? 'on' : ''}`}><input type="radio" checked={mode === 'rest'} onChange={() => setMode('rest')} /><span>was bei mir frei bleibt</span></label>
+          <label className={`treatment-option ${mode === 'rest' ? 'on' : ''}`}><input type="radio" checked={mode === 'rest'} onChange={() => setMode('rest')} /><span>Betrag trage ich am Monatsende ein</span></label>
           <label className={`treatment-option ${mode === 'fixed' ? 'on' : ''}`}><input type="radio" checked={mode === 'fixed'} onChange={() => setMode('fixed')} /><span>fester Betrag</span></label>
         </div>
         {mode === 'fixed' && (
           <label>Betrag im Monat (€)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="z. B. 200" /></label>
         )}
-        {mode === 'rest' && <p className="hint">Frei verfügbar minus die festen Beträge deiner anderen Extrakonten.</p>}
+        <p className="hint">Das Geld kommt vom gemeinsamen Konto, nicht von deinem eigenen.</p>
         <label>Startstand (€) <span className="hint">(was vor dem ersten Abhaken schon drauf ist)</span>
           <input inputMode="decimal" value={start} onChange={(e) => setStart(e.target.value)} />
         </label>

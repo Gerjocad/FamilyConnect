@@ -65,7 +65,7 @@ export interface FinanceSummary {
 export interface FinanceSavings {
   id: number;
   name: string;
-  /** rest = alles frei Verfügbare, fixed = fester Betrag */
+  /** rest = Betrag wird am Monatsende eingetragen (vom gemeinsamen Konto), fixed = fester Betrag */
   mode: 'rest' | 'fixed';
   amount: number;
   start_balance: number;

@@ -12,8 +12,8 @@
 // Haushaltsgeld: gemeinsame Ausgaben mit `budget` – darauf werden die echten Einkäufe gebucht (finance_spending);
 // was am Monatsende übrig ist, kommt – je Budget wählbar – nach Bestätigung aufs Sparkonto (rest_mode 'savings')
 // oder wird auf den nächsten Monat angerechnet (rest_mode 'carry', ab dem Monat carry_since; auch ein Minus). Abhaken (Überweisung, Sparkonto) in finance_checks.
-// Extrakonten (finance_savings, nur für ihre Besitzerin/ihren Besitzer sichtbar): monatlich das, was übrig bleibt
-// („rest“), oder ein fester Betrag; abgehakt wird der wirklich überwiesene Betrag (saving:<id>),
+// Extrakonten (finance_savings, nur für ihre Besitzerin/ihren Besitzer sichtbar): Geld vom gemeinsamen Konto – der
+// Betrag wird am Monatsende eingetragen („rest“) oder ist fest („fixed“); abgehakt wird der wirklich überwiesene Betrag (saving:<id>),
 // Kontostand = Startstand + alle abgehakten Beträge.
 import { Router } from 'express';
 import { isManager } from './permissions.js';
@@ -150,11 +150,6 @@ export function calculate(entries, people, settings, month = currentMonth()) {
 /** Extrakonten einer Person: Vorschlag im Monat, abgehakter Betrag und Kontostand */
 export function savingsOf(db, familyId, userId, summary, month) {
   const accounts = db.prepare('SELECT * FROM finance_savings WHERE family_id = ? AND owner_id = ? ORDER BY id').all(familyId, userId);
-  const left = summary.people.find((x) => x.user_id === userId)?.left ?? 0;
-  const fixed = accounts.filter((a) => a.mode === 'fixed').reduce((sum, a) => sum + a.amount, 0);
-  // „was übrig bleibt“: frei Verfügbares minus feste Sparbeträge, bei mehreren solchen Konten gleich verteilt
-  const rests = accounts.filter((a) => a.mode === 'rest').length;
-  const restEach = rests ? Math.max(0, Math.floor((left - fixed) / rests)) : 0;
   const total = (key, until) => Number(db.prepare(
     `SELECT COALESCE(SUM(amount), 0) AS t FROM finance_checks WHERE family_id = ? AND key = ?${until ? ' AND month <= ?' : ''}`
   ).get(familyId, key, ...(until ? [until] : [])).t);
@@ -163,7 +158,8 @@ export function savingsOf(db, familyId, userId, summary, month) {
     const done = db.prepare('SELECT amount FROM finance_checks WHERE family_id = ? AND key = ? AND month = ?').get(familyId, key, month);
     return {
       id: a.id, name: a.name, mode: a.mode, amount: a.amount, start_balance: a.start_balance,
-      planned: a.mode === 'fixed' ? a.amount : restEach,
+      // „rest“: Betrag wird am Monatsende eingetragen (kommt vom Rest auf dem gemeinsamen Konto) – kein Vorschlag
+      planned: a.mode === 'fixed' ? a.amount : 0,
       done: done ? done.amount : null,
       balance: a.start_balance + total(key),
       balance_until: a.start_balance + total(key, month),
@@ -342,11 +338,13 @@ export function financeRouter(db, { auth, member, publish }) {
     const people = participantsOf(db, req.familyId);
     const all = db.prepare('SELECT * FROM finance_entries WHERE family_id = ?').all(req.familyId);
     const settings = settingsOf(db, req.familyId);
-    const months = Array.from({ length: 12 }, (_, i) => shiftMonth(from, i));
+    // count: wie viele Monate ab „from“ (Standard 12, z. B. 4 für die nächsten Monate oder 1 für die Überweisung oben)
+    const count = Math.min(12, Math.max(1, Number.parseInt(req.query.count, 10) || 12));
+    const months = Array.from({ length: count }, (_, i) => shiftMonth(from, i));
     const spent = new Map(db.prepare(
       "SELECT substr(date, 1, 7) AS month, SUM(amount) AS total FROM finance_spending WHERE family_id = ? AND substr(date, 1, 7) BETWEEN ? AND ? GROUP BY 1"
-    ).all(req.familyId, months[0], months[11]).map((r) => [r.month, r.total]));
-    const checks = db.prepare('SELECT month, key, amount FROM finance_checks WHERE family_id = ? AND month BETWEEN ? AND ?').all(req.familyId, months[0], months[11]);
+    ).all(req.familyId, months[0], months.at(-1)).map((r) => [r.month, r.total]));
+    const checks = db.prepare('SELECT month, key, amount FROM finance_checks WHERE family_id = ? AND month BETWEEN ? AND ?').all(req.familyId, months[0], months.at(-1));
     res.json({
       people,
       months: months.map((month) => {

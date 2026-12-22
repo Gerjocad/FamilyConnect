@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.9',
+    date: '2026-12-22',
+    title: 'Finanzen: Überweisung ganz oben, Platz am Breitbild',
+    changes: [
+      'Ganz oben: „Mit dem Gehalt von Dezember überweisen – für Januar“ mit dem Betrag für jeden und Haken „überwiesen“; mit Pfeilen durch die Monate',
+      'Extrakonten bekommen das Geld jetzt vom gemeinsamen Konto: kein automatischer Vorschlag mehr, den Betrag trägst du am Monatsende ein – „Bleibt frei“ bei dir wird nicht mehr gekürzt',
+      'Statt der Jahresübersicht „Die nächsten Monate“: 4 Monate, mit Pfeilen monatsweise weiter; Export weiter fürs ganze Jahr',
+      'Auf sehr breiten Bildschirmen wird die ganze Breite genutzt: Übersicht und Monate nebeneinander, die Karten lückenlos auf Spalten verteilt',
+    ],
+  },
+  {
     version: '2.8.2',
     date: '2026-12-15',
     title: 'Übungen: falsche Aufgaben kommen wieder',

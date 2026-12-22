@@ -44,29 +44,35 @@ function download(name: string, rows: (string | number)[][]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Jahresübersicht (12 Monate) mit Export – nur am PC */
+const WINDOW = 4;
+
+/** Die nächsten Monate (4 auf einmal, mit Pfeilen weiterblättern) mit Export – nur am PC */
 export function YearOverview({ month, onPick, state }: { month: string; onPick(m: string): void; state: FinanceState }) {
   const { family } = useFamily();
-  const [year, setYear] = useState(month.slice(0, 4));
+  const [start, setStart] = useState(month);
   const [data, setData] = useState<Year | null>(null);
-  useEffect(() => setYear(month.slice(0, 4)), [month]);
+  // springt nur mit, wenn der oben gewählte Monat nicht zu sehen ist
+  useEffect(() => setStart((s) => (month < s || month > shiftMonth(s, WINDOW - 1) ? month : s)), [month]);
   useEffect(() => {
-    const load = () => void api<Year>(`/families/${family.id}/finance/year?from=${year}-01`).then(setData, () => undefined);
+    const load = () => void api<Year>(`/families/${family.id}/finance/year?from=${start}&count=${WINDOW}`).then(setData, () => undefined);
     load();
     return onLiveChange((r) => r === 'finance' && load());
-  }, [family.id, year]);
+  }, [family.id, start]);
   if (!data) return null;
+  const year = start.slice(0, 4);
   const first = (n: string) => n.split(' ')[0];
   const done = (m: YearMonth, key: string) => m.checks.some((c) => c.key === key);
   const hasBudget = data.months.some((m) => m.budget > 0);
 
-  const exportCsv = () => {
+  // Export: immer das ganze Jahr, in dem die Ansicht beginnt
+  const exportCsv = async () => {
+    const full = await api<Year>(`/families/${family.id}/finance/year?from=${year}-01`);
     const rows: (string | number)[][] = [
-      ['Monat', 'Gemeinsame Ausgaben', 'Gemeinsame Einnahmen', 'Aufs gemeinsame Konto', ...data.people.flatMap((p) => [`Überweisung ${p.name}`, `überwiesen ${first(p.name)}`, `Bleibt ${p.name}`]),
+      ['Monat', 'Gemeinsame Ausgaben', 'Gemeinsame Einnahmen', 'Aufs gemeinsame Konto', ...full.people.flatMap((p) => [`Überweisung ${p.name}`, `überwiesen ${first(p.name)}`, `Bleibt ${p.name}`]),
         'Budgets geplant', 'Budgets ausgegeben', 'Aufs Sparkonto', 'Sparkonto überwiesen'],
-      ...data.months.map((m) => [
+      ...full.months.map((m) => [
         monthName(m.month), plain(m.shared_expenses), plain(m.shared_income), plain(m.needed),
-        ...data.people.flatMap((p) => [plain(m.transfers[p.id] ?? 0), done(m, `transfer:${p.id}`) ? 'ja' : '', plain(m.left[p.id] ?? 0)]),
+        ...full.people.flatMap((p) => [plain(m.transfers[p.id] ?? 0), done(m, `transfer:${p.id}`) ? 'ja' : '', plain(m.left[p.id] ?? 0)]),
         plain(m.budget), plain(m.spent), plain(Math.max(0, m.budget - m.spent)), done(m, 'savings') ? 'ja' : '',
       ]),
       [],
@@ -93,12 +99,12 @@ export function YearOverview({ month, onPick, state }: { month: string; onPick(m
   return (
     <section className="card year-card">
       <header className="section-header">
-        <h2>📊 Jahresübersicht</h2>
-        <button type="button" className="icon-button" aria-label="Voriges Jahr" onClick={() => setYear(String(Number(year) - 1))}><Icon name="left" size={18} /></button>
-        <strong>{year}</strong>
-        <button type="button" className="icon-button" aria-label="Nächstes Jahr" onClick={() => setYear(String(Number(year) + 1))}><Icon name="right" size={18} /></button>
+        <h2>📊 Die nächsten Monate</h2>
+        <button type="button" className="icon-button" aria-label="Einen Monat zurück" onClick={() => setStart(shiftMonth(start, -1))}><Icon name="left" size={18} /></button>
+        <strong>{short(start)} – {monthName(shiftMonth(start, WINDOW - 1)).replace(/^\S+/, short(shiftMonth(start, WINDOW - 1)))}</strong>
+        <button type="button" className="icon-button" aria-label="Einen Monat weiter" onClick={() => setStart(shiftMonth(start, 1))}><Icon name="right" size={18} /></button>
         <span className="spacer" />
-        <button type="button" className="button small" onClick={exportCsv}><Icon name="download" size={16} /> Als Tabelle (Excel)</button>
+        <button type="button" className="button small" onClick={() => void exportCsv()} title={`Ganzes Jahr ${year}`}><Icon name="download" size={16} /> Jahr {year} als Tabelle</button>
       </header>
       <div className="year-scroll">
         <table className="year-table">
@@ -158,7 +164,7 @@ export function YearOverview({ month, onPick, state }: { month: string; onPick(m
           </tbody>
         </table>
       </div>
-      <small className="hint">Monat anklicken, um ihn oben anzuzeigen. ✓ = abgehakt. Beim Sparkonto zählen nur Monate mit eingetragenen Einkäufen.</small>
+      <small className="hint">Mit den Pfeilen monatsweise blättern. Monat anklicken, um ihn oben anzuzeigen. ✓ = abgehakt. Beim Sparkonto zählen nur Monate mit eingetragenen Einkäufen.</small>
     </section>
   );
 }
